@@ -24,9 +24,7 @@ $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 Push-Location $repo
 try {
-    if (-not (Test-Path 'android\key.properties')) {
-        & (Join-Path $PSScriptRoot 'create-keystore.ps1')
-    }
+    & (Join-Path $PSScriptRoot 'check-keystore.ps1')
 
     $envFile = Join-Path $repo '.env'
     if (-not (Test-Path $envFile)) {
