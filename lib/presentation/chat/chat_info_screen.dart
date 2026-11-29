@@ -35,7 +35,9 @@ class ChatInfoScreen extends ConsumerWidget {
           : ListView(
               padding: const EdgeInsets.symmetric(vertical: 16),
               children: [
-                Center(child: AvatarCircle(ownerId: chat.peerId, name: chat.name, radius: 48)),
+                Center(
+                  child: AvatarCircle(ownerId: chat.peerId, name: chat.name, radius: 48, enlargeOnTap: true),
+                ),
                 const SizedBox(height: 12),
                 Text(chat.name, textAlign: TextAlign.center, style: text.headlineSmall),
                 Text('@${chat.peerUsername}', textAlign: TextAlign.center, style: text.bodyMedium),

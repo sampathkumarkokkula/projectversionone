@@ -40,6 +40,11 @@ class WipeService {
   static const _pendingPrefix = 'wipe.pending.';
   static const _decoyKey = 'wipe.decoy';
 
+  /// How many chats the free version lets the secondary password erase. A
+  /// paid tier can raise this later. Chats selected before the limit existed
+  /// (or restored from a backup) stay selected until changed.
+  static const int freeEraseLimit = 1;
+
   /// Ids of the chats shown as selected in a session unlocked with [mode].
   Future<Set<String>> selectedChats(UnlockMode mode) async {
     if (mode == UnlockMode.duress) {
@@ -54,14 +59,36 @@ class WipeService {
     return {for (final c in await db.chatsErasedWithSecondary()) c.peerId};
   }
 
-  Future<void> setSelected(String peerId, {required bool selected, required UnlockMode mode}) async {
-    if (mode == UnlockMode.duress) {
-      final ids = await selectedChats(mode);
-      selected ? ids.add(peerId) : ids.remove(peerId);
-      await db.write(_decoyKey, jsonEncode(ids.toList()));
-      return;
+  /// Selects or clears [peerId]. Selecting beyond [freeEraseLimit] replaces
+  /// the earlier selection; returns the ids that were cleared to make room.
+  /// The decoy selection follows the same rule, so both look alike.
+  Future<Set<String>> setSelected(String peerId, {required bool selected, required UnlockMode mode}) async {
+    // Saved Messages cannot be erased by the secondary password in the free
+    // version (planned for a paid plan).
+    if (selected && ((await db.chatById(peerId))?.isSavedMessages ?? false)) {
+      throw ArgumentError('Saved Messages cannot be selected');
     }
-    await db.setEraseWithSecondary(peerId, selected);
+    final current = await selectedChats(mode);
+    final replaced = <String>{};
+    if (selected && !current.contains(peerId)) {
+      final others = current.toList();
+      while (others.length >= freeEraseLimit) {
+        replaced.add(others.removeAt(0));
+      }
+    }
+    if (mode == UnlockMode.duress) {
+      current.removeAll(replaced);
+      selected ? current.add(peerId) : current.remove(peerId);
+      await db.write(_decoyKey, jsonEncode(current.toList()));
+      return replaced;
+    }
+    await db.transaction(() async {
+      for (final id in replaced) {
+        await db.setEraseWithSecondary(id, false);
+      }
+      await db.setEraseWithSecondary(peerId, selected);
+    });
+    return replaced;
   }
 
   Future<int> duressWipe() => _wipeAndCheckpoint(relayToPeers: true);

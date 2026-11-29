@@ -104,6 +104,9 @@ one phone and an emulator with a "Google Play" image) and two accounts.
 - [ ] Notification with BVM closed, within seconds (Firebase) and without
   Firebase (up to 15 minutes).
 - [ ] Display name and profile picture appear on the other phone.
+- [ ] "Saved Messages (You)" is at the top of the chat list; a note and a
+  photo saved there show as sent at once, never appear on the other phone,
+  and the chat is not offered under Chats erased by secondary password.
 - [ ] Select one chat under Settings > Chats erased by secondary password;
   unlock with the secondary password: that chat is empty on both phones, the
   other chats stay, and the selection screen now shows nothing selected.

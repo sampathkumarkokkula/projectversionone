@@ -20,13 +20,15 @@ class Outbound {
   final Clock clock;
   final IdGenerator ids;
 
-  /// Returns the relay id of the queued envelope.
-  Future<String> enqueue(
+  /// Returns the relay id of the queued envelope, or null when nothing was
+  /// queued because [peerId] is the Saved Messages chat (it stays local).
+  Future<String?> enqueue(
     String peerId,
     Payload payload, {
     String? messageId,
     int? expiresAtMs,
   }) async {
+    if ((await db.chatById(peerId))?.isSavedMessages ?? false) return null;
     final wire = await crypto.encrypt(peerId, payload.encode());
     final id = ids.newId();
     await db.into(db.outbox).insert(

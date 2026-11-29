@@ -55,6 +55,8 @@ class SessionEstablisher {
   /// Makes sure a session with [peerId] exists. With [force] a fresh session
   /// is set up even if one exists (repair after undecryptable messages).
   Future<void> ensure(String peerId, {bool force = false}) async {
+    // Saved Messages is local only: there is nobody to set up a session with.
+    if ((await db.chatById(peerId))?.isSavedMessages ?? false) return;
     if (!force && await crypto.hasSession(peerId)) return;
     final peer = await directory.getUser(peerId);
     if (peer == null) throw const PeerGoneException();

@@ -153,6 +153,33 @@ class MessageService {
         return (await db.chatById(peer.userId))!;
       });
 
+  /// Creates the personal notes chat ("Saved Messages (You)", id = own user
+  /// id) if it is missing, and keeps its username current. Its messages stay
+  /// on this phone: no session, no relay, no backup of the content.
+  Future<void> ensureSavedMessages({required String selfId, required String username}) =>
+      db.transaction(() async {
+        final existing = await db.chatById(selfId);
+        if (existing != null) {
+          if (existing.isSavedMessages && existing.peerUsername != username) {
+            await _updateChat(selfId, ChatsCompanion(peerUsername: Value(username)));
+          }
+          return;
+        }
+        final now = clock.nowMs();
+        await db.into(db.chats).insert(
+              ChatsCompanion.insert(
+                peerId: selfId,
+                peerUsername: username,
+                peerIdentityKey: savedMessagesMarker,
+                peerSigningKey: savedMessagesMarker,
+                createdAt: now,
+                lastActivityAt: now,
+                accepted: const Value(true),
+                directoryCheckedAt: Value(now),
+              ),
+            );
+      });
+
   Future<Chat> _requireChat(String chatId) async {
     final chat = await db.chatById(chatId);
     if (chat == null) throw StateError('unknown chat');
@@ -236,7 +263,8 @@ class MessageService {
               sentAt: now,
               localAt: now,
               expiresAt: Value(expiresAt),
-              status: MessageStatus.pending.name,
+              // A note in Saved Messages is done once it is stored.
+              status: (chat.isSavedMessages ? MessageStatus.sent : MessageStatus.pending).name,
               replyTo: Value(replyTo),
             ),
           );
@@ -276,7 +304,7 @@ class MessageService {
               sentAt: now,
               localAt: now,
               expiresAt: Value(expiresAt),
-              status: MessageStatus.pending.name,
+              status: (chat.isSavedMessages ? MessageStatus.sent : MessageStatus.pending).name,
               replyTo: Value(replyTo),
             ),
           );
@@ -320,6 +348,11 @@ class MessageService {
   Future<void> deleteForEveryone(String messageId) => db.transaction(() async {
         final message = await db.messageById(messageId);
         if (message == null || !message.fromMe || message.kind == MessageKind.system.name) return;
+        if ((await db.chatById(message.chatId))?.isSavedMessages ?? false) {
+          // Nobody else has a copy.
+          await db.deleteMessagesByIds([messageId]);
+          return;
+        }
         await (db.delete(db.outbox)..where((o) => o.messageId.equals(messageId))).go();
         await db.into(db.pendingDeletes).insertOnConflictUpdate(
               PendingDeletesCompanion.insert(messageId: messageId, chatId: message.chatId),
@@ -334,6 +367,7 @@ class MessageService {
   Future<void> setTimer(String chatId, int? seconds) => db.transaction(() async {
         if (!isOfferedTimer(seconds)) throw ArgumentError.value(seconds, 'seconds');
         final chat = await _sendableChat(chatId);
+        if (chat.isSavedMessages) throw ArgumentError('Saved Messages has no auto-delete timer');
         if (chat.timerSeconds == seconds) return;
         final others = await db.countTimerChats(excluding: chatId);
         if (!TimerPolicy.canChange(current: chat.timerSeconds, next: seconds, otherTimerChats: others)) {
@@ -480,7 +514,9 @@ class MessageService {
   Future<List<Chat>> chatsDueForDirectoryCheck() {
     final threshold = clock.nowMs() - _directoryCheckInterval.inMilliseconds;
     return (db.select(db.chats)
-          ..where((c) => c.refreshProfile.equals(true) | c.directoryCheckedAt.isSmallerThanValue(threshold))
+          ..where((c) =>
+              c.peerIdentityKey.equals(savedMessagesMarker).not() &
+              (c.refreshProfile.equals(true) | c.directoryCheckedAt.isSmallerThanValue(threshold)))
           ..limit(20))
         .get();
   }
@@ -531,7 +567,10 @@ class MessageService {
   // ---------------------------------------------------------------------------
 
   Future<List<BackupChat>> backupChats() async => [
-        for (final c in await (db.select(db.chats)..orderBy([(c) => OrderingTerm.asc(c.peerId)])).get())
+        for (final c in await (db.select(db.chats)
+                  ..where((c) => c.peerIdentityKey.equals(savedMessagesMarker).not())
+                  ..orderBy([(c) => OrderingTerm.asc(c.peerId)]))
+                .get())
           BackupChat(
             peerId: c.peerId,
             username: c.peerUsername,

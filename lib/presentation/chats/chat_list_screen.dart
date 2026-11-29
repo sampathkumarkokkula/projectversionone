@@ -123,13 +123,18 @@ class _ChatTile extends StatelessWidget {
     final last = summary.lastMessage;
     final scheme = Theme.of(context).colorScheme;
     String preview;
+    final saved = chat.isSavedMessages;
     if (last == null) {
-      preview = chat.timerSeconds != null ? 'Auto-delete is on' : 'No messages';
+      preview = saved
+          ? 'Your notes, only on this phone'
+          : chat.timerSeconds != null
+              ? 'Auto-delete is on'
+              : 'No messages';
     } else if (last.kind == MessageKind.system.name) {
       preview = last.body;
     } else {
       final body = messagePreview(last);
-      preview = last.fromMe ? 'You: $body' : body;
+      preview = last.fromMe && !saved ? 'You: $body' : body;
     }
     final label = chat.blocked
         ? 'Blocked'
@@ -137,7 +142,13 @@ class _ChatTile extends StatelessWidget {
             ? 'Request'
             : null;
     return ListTile(
-      leading: AvatarCircle(ownerId: chat.peerId, name: chat.name),
+      leading: saved
+          ? CircleAvatar(
+              backgroundColor: scheme.primary,
+              foregroundColor: scheme.onPrimary,
+              child: const Icon(Icons.bookmark),
+            )
+          : AvatarCircle(ownerId: chat.peerId, name: chat.name, enlargeOnTap: true),
       title: Row(
         children: [
           Flexible(child: Text(chat.name, maxLines: 1, overflow: TextOverflow.ellipsis)),

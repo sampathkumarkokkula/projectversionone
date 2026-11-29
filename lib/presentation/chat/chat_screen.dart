@@ -179,7 +179,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               title: const Text('Delete for me'),
               onTap: () => Navigator.of(sheetContext).pop('delete_me'),
             ),
-            if (message.fromMe && !chat.blocked)
+            if (message.fromMe && !chat.blocked && !chat.isSavedMessages)
               ListTile(
                 leading: const Icon(Icons.delete_forever_outlined),
                 title: const Text('Delete for everyone'),
@@ -252,11 +252,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     final timer = chat?.timerSeconds;
     final blocked = chat?.blocked ?? false;
     final canSend = chat != null && !replaced && !blocked;
+    final saved = chat?.isSavedMessages ?? false;
     // The username always shows next to the self-chosen name, so a contact
     // cannot pass themselves off as someone else by picking their name.
     final subtitle = chat == null
         ? null
-        : [
+        : saved
+            ? 'Notes · only on this phone'
+            : [
             '@${chat.peerUsername}',
             if (blocked)
               'Blocked'
@@ -279,12 +282,23 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         title: chat == null
             ? null
             : InkWell(
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(builder: (_) => ChatInfoScreen(chatId: chat.peerId)),
-                ),
+                // Saved Messages has no other person: no info, safety number or blocking.
+                onTap: saved
+                    ? null
+                    : () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(builder: (_) => ChatInfoScreen(chatId: chat.peerId)),
+                        ),
                 child: Row(
                   children: [
-                    AvatarCircle(ownerId: chat.peerId, name: chat.name, radius: 18),
+                    if (saved)
+                      CircleAvatar(
+                        radius: 18,
+                        backgroundColor: Theme.of(context).colorScheme.primary,
+                        foregroundColor: Theme.of(context).colorScheme.onPrimary,
+                        child: const Icon(Icons.bookmark, size: 20),
+                      )
+                    else
+                      AvatarCircle(ownerId: chat.peerId, name: chat.name, radius: 18, enlargeOnTap: true),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Column(
@@ -299,7 +313,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                 ),
               ),
         actions: [
-          if (canSend)
+          if (canSend && !saved)
             IconButton(
               tooltip: 'Auto-delete timer',
               icon: Icon(timer == null ? Icons.timer_off_outlined : Icons.timer_outlined),
@@ -342,9 +356,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                     child: Padding(
                       padding: const EdgeInsets.all(32),
                       child: Text(
-                        timer == null
-                            ? 'Messages and photos are end-to-end encrypted and stored only on your two phones.'
-                            : 'New messages disappear ${timerLabel(timer)} after they are sent.',
+                        saved
+                            ? 'Your personal notes. Messages and photos you save here stay in this phone\'s '
+                                'encrypted storage and are never sent to anyone, not even the server.'
+                            : timer == null
+                                ? 'Messages and photos are end-to-end encrypted and stored only on your two phones.'
+                                : 'New messages disappear ${timerLabel(timer)} after they are sent.',
                         textAlign: TextAlign.center,
                       ),
                     ),

@@ -95,6 +95,16 @@ expire on the server after 7 days at most. Profile pictures go only to
 accepted, unblocked chats; usernames are always taken from the directory, never
 from a peer's message, so a peer cannot pose as someone else.
 
+### Saved Messages
+
+The notes chat is a local chat row whose id is the user's own id and whose
+pinned "identity key" is the marker `bvm:saved-messages` (never a valid
+Curve25519 key). `Outbound.enqueue` refuses to encrypt or queue anything for
+it and `SessionEstablisher.ensure` never sets up a session, so its messages
+exist only in the SQLCipher database. It is left out of the account backup
+and the directory refresh. The server still refuses self-sessions
+(`claim_one_time_key` rejects the caller's own id).
+
 ## 2. Data at rest on the phone
 
 * **Database:** SQLite with SQLCipher (community edition bundled by
@@ -137,9 +147,14 @@ from a peer's message, so a peer cannot pose as someone else.
 Unlocking with it is indistinguishable on screen from a normal unlock. Before
 the chat list is shown, in one database transaction, BVM:
 
-1. deletes the full conversation (all messages and photos) of **every chat the
-   user selected** under Settings > Chats erased by secondary password (v1.4;
-   chats that had a timer before the update start out selected);
+1. deletes the full conversation (all messages and photos) of **the chat the
+   user selected** under Settings > Chats erased by secondary password. The
+   free version allows one chat (`WipeService.freeEraseLimit`); selecting
+   another replaces it, and the decoy selection follows the same rule. Chats
+   selected before the limit existed, or restored from a backup, stay
+   selected until changed. The personal Saved Messages chat cannot be
+   selected in the free version (`WipeService.setSelected` refuses it and the
+   screen does not list it), so a secondary-password unlock never touches it;
 2. drops that chat's unsent messages and pending deletes, and records a wipe
    time so messages sent before it that arrive later are discarded;
 3. queues an end-to-end-encrypted wipe command for each such peer in the local

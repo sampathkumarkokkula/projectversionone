@@ -10,6 +10,7 @@ import '../../data/media/image_processor.dart';
 import '../onboarding/onboarding_flow.dart' show LowerCaseFormatter;
 import '../providers.dart';
 import '../util/format.dart';
+import '../widgets/avatar.dart';
 import '../widgets/common.dart';
 import '../widgets/image_pick.dart';
 import '../widgets/private_text_field.dart';
@@ -26,6 +27,12 @@ Future<void> editAvatar(BuildContext context, WidgetRef ref) async {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          if (hasAvatar)
+            ListTile(
+              leading: const Icon(Icons.zoom_out_map),
+              title: const Text('View picture'),
+              onTap: () => Navigator.of(sheetContext).pop('view'),
+            ),
           ListTile(
             leading: const Icon(Icons.photo_outlined),
             title: Text(hasAvatar ? 'Change picture' : 'Add a picture'),
@@ -42,6 +49,10 @@ Future<void> editAvatar(BuildContext context, WidgetRef ref) async {
     ),
   );
   if (action == null || !context.mounted) return;
+  if (action == 'view') {
+    await showEnlargedAvatar(context, ref, ownerId: selfAvatarId, title: 'Your picture');
+    return;
+  }
   try {
     if (action == 'remove') {
       await services.account.removeAvatar();

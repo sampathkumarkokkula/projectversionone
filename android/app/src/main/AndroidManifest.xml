@@ -4,6 +4,15 @@
     <!-- Android 13+: needed for the generic "New message" notification. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- Lets Settings > Support BVM find a browser for the donation link
+         (Android 11+ package visibility). Only https links, nothing else. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="https" />
+        </intent>
+    </queries>
+
     <!--
       Privacy hardening:
       * allowBackup / fullBackupContent / dataExtractionRules: app data never

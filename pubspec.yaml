@@ -3,7 +3,8 @@ description: "BVM - private 1-to-1 messenger"
 publish_to: 'none'
 
 # versionName+versionCode for Android (CFBundleShortVersionString+CFBundleVersion on iOS).
-version: 1.4.0+5
+# Stays 1.0.0+1 during development; raise it from the first Play Store upload on.
+version: 1.0.0+1
 
 environment:
   sdk: ^3.13.7
@@ -51,6 +52,9 @@ dependencies:
   # strips EXIF (location) metadata and shrinks the file before encryption.
   image_picker: ^1.2.4
   image: ^4.13.0
+
+  # Opens the optional donation page (Settings > Support BVM) in the browser.
+  url_launcher: ^6.3.3
 
 dev_dependencies:
   flutter_test:

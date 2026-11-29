@@ -17,6 +17,7 @@ Status: **milestone M1 (release APK), feature update v2**. See
 | Reply to a message | **Swipe the message to the right** (yours or theirs), or long-press > Reply. Only the id of the original travels, never a copy of its text, so a reply cannot keep an expired message alive. If the original is gone the quote says "Message no longer available". |
 | Delete a message | Long-press > Delete for me (this phone), or Delete for everyone (your own messages; an encrypted delete command removes it from the other phone too). |
 | Copy text | Long-press > Copy text. |
+| Saved Messages (You) | A personal notes chat pinned at the top of the chat list (its id is your own user id). Text and photos saved there stay in this phone's encrypted database and are **never sent anywhere**, not even to the server; no timer, no receipts. It is not backed up (like all chat history) and, in the free version, cannot be selected for the secondary password (planned for a paid plan). |
 | Message search | Search icon in the chat list (all chats) or in a chat (that chat only). Runs only on the phone, over text messages; tap a result to jump to the message. |
 | Delivery and read receipts | ✓ sent, ✓✓ delivered, blue ✓✓ read. Not sent for message requests. |
 | Offline queue | Messages written offline are encrypted at once and sent when the connection is back. |
@@ -27,7 +28,7 @@ Status: **milestone M1 (release APK), feature update v2**. See
 |---|---|
 | Username | Unique, 3-24 characters `a-z 0-9 _`. The only way people find you (exact match, no browsing). **Can be changed** in Settings, once every 24 hours; contacts see "old is now new". Reserved names (admin, support, bvm, ...) are refused. |
 | Display name | Optional, up to 40 characters, set at registration or in Settings > Name. Chats show it instead of the username; the username is always shown next to it (`@name`) so nobody can pose as someone else. Sent end-to-end encrypted to your chats only; the server never stores it. |
-| Profile picture | Settings > tap the picture. Cropped square, 256 px, about 24 KB, no metadata. Sent end-to-end encrypted **only to people you chat with** (not to message requests or blocked users); the server never stores it. |
+| Profile picture | Tap someone's picture (chat list, chat header, chat info) to see it full screen with pinch-zoom; no save or share. Your own: Settings > tap the picture > View, Change or Remove. Cropped square, 256 px, about 24 KB, no metadata. Sent end-to-end encrypted **only to people you chat with** (not to message requests or blocked users); the server never stores it. |
 | Phone number and e-mail | Collected at registration, never shown to anyone. Phone is stored encrypted; e-mail is used for one-time sign-in codes. |
 
 ### Auto-delete timers
@@ -60,11 +61,12 @@ Status: **milestone M1 (release APK), feature update v2**. See
 |---|---|
 | Chat history only on the two phones | SQLCipher-encrypted database, key in the Android Keystore. The server is a thin relay + directory + key store and deletes each envelope as soon as it is delivered. |
 | App lock | Password on every start; 60 s grace period when switching apps; no biometrics. |
-| Secondary password | Unlocks exactly like the main one, but first silently deletes the chats **you selected** (Settings > Chats erased by secondary password), on this phone and (by an encrypted command) on the other person's phone. Other chats are untouched. Settings never reveal whether one is set, and inside such a session the selection screen shows a decoy. "Forgot password" deletes the selected chats before the reset. |
+| Secondary password | Unlocks exactly like the main one, but first silently deletes the chat **you selected** (Settings > Chats erased by secondary password; the free version allows one chat, more will come with a paid plan), on this phone and (by an encrypted command) on the other person's phone. Other chats are untouched. Settings never reveal whether one is set, and inside such a session the selection screen shows a decoy. "Forgot password" deletes the selected chats before the reset. |
 | Sign out | Settings > Sign out: saves the encrypted backup, then erases BVM from this phone so you can sign in with another account. The account stays; signing in again restores passwords and contacts (chats empty). |
 | Device hardening | Screenshots and screen recording blocked, blank app-switcher preview, no cloud backup or device transfer, incognito keyboard, no online status or last seen, no contact upload. |
 | Safety number | Chat info shows a 60-digit number to compare in person; key changes are announced in the chat. |
 | One phone per account | Signing in on a new phone moves the account; the old phone stops sending and receiving and can take it back with an e-mail code. |
+| Support BVM | Settings > Support BVM: an invitation to donate that opens `DONATION_URL` from `.env` in the browser ("Donations open soon" while it is empty). Donating unlocks nothing. |
 | Encrypted account backup | Signing in again (new phone, reinstall) asks for your **existing** app password instead of a new one. It restores both passwords, your name, picture, contact list, timers and blocks; **chat history is never backed up**, so chats come back empty. The phone encrypts the backup with a key derived from your password (Argon2id + AES-256-GCM); the server stores two same-size copies and cannot tell whether a secondary password exists. Restoring with the secondary password behaves like a duress unlock. "Start fresh" skips the backup if you forgot the password. |
 
 ## Costs
@@ -268,7 +270,7 @@ The script creates the upload keystore on first use
 random password in `android\key.properties`, both git-ignored), regenerates the
 Drift code, runs the tests, builds an obfuscated, R8-shrunk release APK with
 `--dart-define-from-file=.env`, and writes `dist\bvm-<version>-release.apk`
-(for example `bvm-1.4.0-5-release.apk`; the version comes from `pubspec.yaml`) plus
+(for example `bvm-1.0.0-1-release.apk`; the version comes from `pubspec.yaml`) plus
 a `.sha256` file. **Back up `.secrets\` and `android\key.properties` offline**;
 updates must be signed with the same key. Use `-SplitPerAbi` for smaller
 per-architecture APKs, `-SkipTests` to skip the tests.
@@ -278,7 +280,7 @@ Without `.env`, the APK builds but opens a "not configured" screen.
 ## 5. Install
 
 * **adb:** enable Developer options > USB debugging on the phone, connect it, then
-  `.\.toolchain\android-sdk\platform-tools\adb.exe install -r dist\bvm-1.4.0-5-release.apk`
+  `.\.toolchain\android-sdk\platform-tools\adb.exe install -r dist\bvm-1.0.0-1-release.apk`
 * **Direct transfer:** copy the APK to the phone (USB, cable, local share), open
   it in Files and allow "Install unknown apps" for that app when Android asks.
   Compare the SHA-256 from the `.sha256` file if the transfer path is not trusted.

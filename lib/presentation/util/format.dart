@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../app/account_service.dart' show OtpLimitException;
+import '../../data/local/app_database.dart' show savedMessagesTitle;
 import '../../data/media/image_processor.dart';
 import '../../data/remote/supabase_backend.dart';
 import '../../domain/lock_service.dart';
@@ -34,7 +35,9 @@ String describeError(Object error) {
   if (error is PasswordPolicyException) return error.message;
   if (error is OtpLimitException) return error.message;
   if (error is UsernameTakenException) return 'That username is already taken.';
-  if (error is SelfChatException) return 'That is your own username.';
+  if (error is SelfChatException) {
+    return 'That is your own username. Use "$savedMessagesTitle" at the top of your chats for notes.';
+  }
   if (error is UsernameChangeTooSoonException) return 'You can change your username once every 24 hours.';
   if (error is AccountSuspendedException) {
     return 'This account was suspended after spam reports and can no longer send messages.';

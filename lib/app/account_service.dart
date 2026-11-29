@@ -60,7 +60,7 @@ class AccountService {
   /// Backup copies fetched after the e-mail code, for [restoreOnThisDevice].
   List<String>? _remoteBackup;
 
-  static const _selfId = 'self.id';
+  static const _selfId = selfIdKey;
   static const _selfUsername = 'self.username';
   static const _selfEmail = 'self.email';
   static const _setupComplete = 'setup.complete';
@@ -80,6 +80,15 @@ class AccountService {
 
   Future<String?> username() => db.read(_selfUsername);
   Future<String?> userId() => db.read(_selfId);
+
+  /// Makes sure the personal "Saved Messages (You)" chat exists (after
+  /// registration, restore and every unlock; cheap when it already exists).
+  Future<void> ensureSavedMessages() async {
+    final id = await userId();
+    final name = await username();
+    if (id == null || name == null) return;
+    await messages.ensureSavedMessages(selfId: id, username: name);
+  }
 
   /// E-mail with the local part masked, for the reset screen.
   Future<String?> maskedEmail() async {
@@ -369,6 +378,7 @@ class AccountService {
     if (name == await this.username()) return;
     await backend.changeUsername(name);
     await db.write(_selfUsername, name);
+    await ensureSavedMessages();
     await messages.bumpProfileVersion();
   }
 

@@ -27,6 +27,16 @@ abstract final class Env {
   /// source to users of a distributed build.
   static const String sourceCodeUrl = String.fromEnvironment('SOURCE_CODE_URL');
 
+  /// Optional https link to a donation page (Settings > Support BVM). Empty:
+  /// the card says donations open soon.
+  static const String donationUrl = String.fromEnvironment('DONATION_URL');
+
+  /// [donationUrl] when it is a valid https link, otherwise null.
+  static Uri? get donationUri {
+    final uri = Uri.tryParse(donationUrl.trim());
+    return uri != null && uri.scheme == 'https' && uri.host.isNotEmpty ? uri : null;
+  }
+
   static bool get isConfigured {
     final uri = Uri.tryParse(supabaseUrl);
     return uri != null &&

@@ -144,9 +144,26 @@ String? cleanDisplayName(String? value) {
   return collapsed.length > 40 ? collapsed.substring(0, 40).trim() : collapsed;
 }
 
+/// KeyValues key of this user's own user id.
+const String selfIdKey = 'self.id';
+
+/// Stored as the "identity key" of the Saved Messages chat. Real identity
+/// keys are base64 Curve25519 keys, so this can never collide with one.
+const String savedMessagesMarker = 'bvm:saved-messages';
+
+/// Title of the personal notes chat.
+const String savedMessagesTitle = 'Saved Messages (You)';
+
 extension ChatNames on Chat {
+  /// The personal notes chat (id = own user id). Its messages never leave
+  /// this phone: nothing is encrypted for, sent to or received from it.
+  bool get isSavedMessages => peerIdentityKey == savedMessagesMarker;
+
   /// What the app shows for this contact: their display name, else username.
-  String get name => peerDisplayName ?? peerUsername;
+  String get name => isSavedMessages ? savedMessagesTitle : peerDisplayName ?? peerUsername;
+
+  /// Whose picture the chat shows (own picture for Saved Messages).
+  String get avatarOwnerId => isSavedMessages ? selfAvatarId : peerId;
 }
 
 /// Pickled (encrypted with the Olm pickle key) Olm sessions.
@@ -332,7 +349,11 @@ class AppDatabase extends _$AppDatabase implements LocalSettings {
         ..limit(1),
     );
     final query = select(chats).join([leftOuterJoin(messages, messages.id.equalsExp(newestId))])
-      ..orderBy([OrderingTerm.desc(chats.lastActivityAt)]);
+      // Saved Messages stays on top, then by recent activity.
+      ..orderBy([
+        OrderingTerm.desc(chats.peerIdentityKey.equals(savedMessagesMarker)),
+        OrderingTerm.desc(chats.lastActivityAt),
+      ]);
     return query.watch().map(
           (rows) => [
             for (final row in rows) ChatSummary(row.readTable(chats), row.readTableOrNull(messages)),

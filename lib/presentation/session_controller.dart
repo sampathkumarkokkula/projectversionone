@@ -57,6 +57,7 @@ class SessionController extends Notifier<SessionState> {
       case UnlockResult.invalid:
         return result;
     }
+    unawaited(services.account.ensureSavedMessages());
     unawaited(ref.read(runtimeProvider).syncNow());
     // Android 13+: ask once for permission to show new-message alerts.
     unawaited(services.notifications.requestPermission());
@@ -69,6 +70,7 @@ class SessionController extends Notifier<SessionState> {
   /// backup was restored with the secondary password.
   void finishOnboarding({UnlockMode mode = UnlockMode.normal}) {
     state = SessionState(AppPhase.unlocked, mode);
+    unawaited(ref.read(servicesProvider).account.ensureSavedMessages());
     unawaited(ref.read(runtimeProvider).start());
     unawaited(ref.read(servicesProvider).notifications.requestPermission());
   }
@@ -77,6 +79,7 @@ class SessionController extends Notifier<SessionState> {
   /// phone in again, so the runtime restarts its server connection.
   void finishPasswordReset() {
     state = const SessionState(AppPhase.unlocked, UnlockMode.normal);
+    unawaited(ref.read(servicesProvider).account.ensureSavedMessages());
     unawaited(ref.read(runtimeProvider).restart());
   }
 

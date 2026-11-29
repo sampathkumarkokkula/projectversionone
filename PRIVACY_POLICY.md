@@ -17,8 +17,8 @@ your messages.
 ## What we store on our servers, and why
 
 | Data | Purpose | How it is stored | How long |
+|---|---|---|---|
 | E-mail address | Sign-in with one-time codes | Supabase Auth, not visible to other users | Until you delete your account; deleted after 24 hours if you request a code but never finish registering |
-| E-mail address | Sign-in with one-time codes | Supabase Auth, not visible to other users | Until you delete your account |
 | Phone number | Collected at registration; verification is planned for a later version | Encrypted (AES-256) in a database area that is not reachable through the API | Until you delete your account |
 | Username | Lets other people find you; this is the only thing others can search for | Public directory | Until you delete your account |
 | Public encryption keys | Let other phones start an encrypted chat with you | Public directory | Until you delete your account or reinstall |
@@ -78,6 +78,21 @@ You can also request deletion without the app at bvm.apps.official@gmail.com. De
 where you live you may have further rights (access, correction, objection,
 complaint to a data protection authority). Contact us at bvm.apps.official@gmail.com.
 
+## Donations
+
+Settings > Support BVM can open a donation page in your browser. That page is
+run by a payment provider, under its own privacy policy; BVM does not receive
+your payment details and does not record in the app whether you donated.
+Donating unlocks nothing and changes nothing about how your data is handled.
+
+## Children
+
+BVM is not intended for children. You must be at least 13 years old to use
+it, or older if the law of your country sets a higher minimum age for using
+online services without a parent's consent (for example 16 in some countries
+of the European Union). We do not knowingly collect data from children under
+that age. If you believe a child has created an account, write to
+bvm.apps.official@gmail.com and we will delete it.
 
 ## Changes
 

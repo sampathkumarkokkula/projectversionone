@@ -17,6 +17,7 @@ import 'erase_chats_screen.dart';
 import 'password_screens.dart';
 import 'privacy_policy_screen.dart';
 import 'profile_actions.dart';
+import 'support_card.dart';
 
 /// Settings never reveal whether a secondary password is set: the entry is
 /// always present, always opens the same form, and shows no state.
@@ -121,6 +122,9 @@ class SettingsScreen extends ConsumerWidget {
             title: const Text('Privacy policy'),
             onTap: () => open(const PrivacyPolicyScreen()),
           ),
+          const Divider(),
+          const _Header('Support BVM'),
+          const SupportCard(),
           AboutListTile(
             icon: const Icon(Icons.info_outline),
             applicationName: 'BVM',
