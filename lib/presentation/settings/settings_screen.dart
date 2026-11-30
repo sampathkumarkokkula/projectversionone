@@ -78,6 +78,9 @@ class SettingsScreen extends ConsumerWidget {
             onTap: replaced ? null : () => changeUsernameDialog(context, ref, username ?? ''),
           ),
           const Divider(),
+          const _Header('Appearance'),
+          const _ThemeTile(),
+          const Divider(),
           const _Header('Safety'),
           ListTile(
             leading: const Icon(Icons.block),
@@ -247,6 +250,52 @@ class SettingsScreen extends ConsumerWidget {
       navigator.pop();
       if (context.mounted) showSnack(context, describeError(e));
     }
+  }
+}
+
+/// Light (default), dark, or follow the phone's setting. Applies at once and
+/// is kept on this phone.
+class _ThemeTile extends ConsumerWidget {
+  const _ThemeTile();
+
+  static const _labels = {
+    ThemeMode.light: 'Light',
+    ThemeMode.dark: 'Dark',
+    ThemeMode.system: 'Same as phone',
+  };
+  static const _values = {ThemeMode.light: 'light', ThemeMode.dark: 'dark', ThemeMode.system: 'system'};
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final current = ref.watch(themeModeProvider).value ?? ThemeMode.light;
+    return ListTile(
+      leading: Icon(switch (current) {
+        ThemeMode.dark => Icons.dark_mode_outlined,
+        ThemeMode.system => Icons.brightness_auto_outlined,
+        ThemeMode.light => Icons.light_mode_outlined,
+      }),
+      title: const Text('Theme'),
+      subtitle: Text(_labels[current]!),
+      onTap: () async {
+        final picked = await showDialog<ThemeMode>(
+          context: context,
+          builder: (dialogContext) => SimpleDialog(
+            title: const Text('Theme'),
+            children: [
+              for (final mode in _labels.keys)
+                ListTile(
+                  title: Text(_labels[mode]!),
+                  trailing: mode == current ? const Icon(Icons.check) : null,
+                  onTap: () => Navigator.of(dialogContext).pop(mode),
+                ),
+            ],
+          ),
+        );
+        if (picked != null && picked != current) {
+          await ref.read(servicesProvider).db.write(themeModeKey, _values[picked]!);
+        }
+      },
+    );
   }
 }
 

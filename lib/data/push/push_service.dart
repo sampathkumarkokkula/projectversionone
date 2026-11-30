@@ -63,11 +63,11 @@ class PushService {
     if (!available || _initialized) return;
     final missing = Env.missingFirebaseValues;
     if (missing.isNotEmpty) {
-      _fail('this build is missing ${missing.join(', ')} (rebuild after scripts\\firebase-env.ps1)');
+      _fail('this build is missing push settings (${missing.length} values in .env)');
       return;
     }
     state.value = PushState.starting;
-    var step = 'Firebase start';
+    var step = 'push service start';
     try {
       await _initializeFirebase();
       step = 'notification permission';
@@ -93,7 +93,7 @@ class PushService {
       // register() normally reports through onRegistered within seconds.
       Timer(const Duration(seconds: 30), () {
         if (state.value == PushState.starting) {
-          _fail('Firebase did not return a push address (Google Play services missing or blocked?)');
+          _fail('the push service did not return a push address (Google Play services missing or blocked?)');
         }
       });
     } on Object catch (e) {

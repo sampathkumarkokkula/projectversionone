@@ -18,8 +18,8 @@ BVM, bvm.apps.official@gmail.com
 
 | Data | Purpose | How it is stored | How long |
 |---|---|---|---|
-| E-mail address | Sign-in with one-time codes | Supabase Auth, not visible to other users | Until you delete your account; deleted after 24 hours if you request a code but never finish registering |
-| Phone number | Collected at registration; verification is planned for a later version | Encrypted (AES-256) in a database area that is not reachable through the API | Until you delete your account |
+| E-mail address | Sign-in with one-time codes | Our sign-in service, not visible to other users | Until you delete your account; deleted after 24 hours if you request a code but never finish registering |
+| Phone number | Collected at registration; verification is planned for a later version | Encrypted (AES-256) in a database area that is not reachable through the API. Never shown to other users; only the operator can decrypt it, and only to handle abuse reports or legal requests | Until you delete your account |
 | Username | Lets other people find you; this is the only thing others can search for | Public directory | Until you delete your account |
 | Public encryption keys | Let other phones start an encrypted chat with you | Public directory | Until you delete your account or reinstall |
 | Encrypted message envelopes | Delivery to the recipient's phone | Ciphertext only; deleted as soon as the recipient's phone has received it, at the latest after 30 days (earlier for messages with an auto-delete timer, receipts after 3 days, and everything waiting for a phone that has not connected for 30 days) | Minutes to at most 30 days |
@@ -32,11 +32,14 @@ BVM, bvm.apps.official@gmail.com
 | Banned e-mail addresses | Keeping suspended spammers and throw-away addresses out | Only a SHA-256 hash of the address, plus a list of banned domains | Indefinitely |
 | Inbox token | Letting your phone ask "are messages waiting?" for notifications while the app is closed | Only a hash of a random token; the check (about every 15 minutes) reveals to our provider's logs that your phone is online | Until you move to another phone or delete your account |
 | Encrypted account backup | Keeping your app passwords, name, profile picture and contact list when you sign in on a new phone | Encrypted on your phone with a key derived from your app password; we cannot read it. Contains no messages | Until you delete your account (replaced on every change) |
-| Push address (Firebase Installation ID) | Waking the recipient's phone with a "you have a message" signal that contains no content | Not visible to other users | Until you delete your account |
+| Push address (an installation ID issued by the push service) | Waking the recipient's phone with a "you have a message" signal that contains no content | Not visible to other users | Until you delete your account |
 
 Our infrastructure providers process technical data such as IP addresses and
-request times in their logs to operate the service: Supabase (database,
-sign-in, message relay) and Google Firebase Cloud Messaging (push signal).
+request times in their logs to operate the service: a cloud hosting provider
+(database, sign-in and message relay) and the Android push notification
+service (the content-free wake-up signal). They act on our behalf, only for
+running BVM, and may be located outside your country. Write to us for their
+names.
 
 ## What we do not collect
 

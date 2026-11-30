@@ -37,7 +37,7 @@ class SupportCard extends StatelessWidget {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    'Keep BVM private and ad-free',
+                    'Help keep BVM running',
                     style: text.titleMedium?.copyWith(color: scheme.onSecondaryContainer),
                   ),
                 ),
@@ -45,9 +45,10 @@ class SupportCard extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             Text(
-              'BVM is made by one person. There are no ads, no trackers, and your data is never sold, '
-              'so the servers that carry your messages are paid for by people like you. '
-              'If BVM keeps a conversation of yours safe, a cup of chai for the developer keeps it running.',
+              'BVM is built by a single developer, created to bring real end-to-end encryption to '
+              'everyday conversations. There are no ads and no trackers, and your data is never sold, '
+              'so the servers that carry your messages are paid for by the people who use it. '
+              'If BVM keeps your conversations private, buying the developer a coffee helps keep it running.',
               style: text.bodyMedium?.copyWith(color: scheme.onSecondaryContainer),
             ),
             const SizedBox(height: 4),
@@ -65,8 +66,8 @@ class SupportCard extends StatelessWidget {
                     )
                   : FilledButton.icon(
                       onPressed: () => _open(context, uri),
-                      icon: const Icon(Icons.favorite_outline),
-                      label: const Text('Buy me a chai'),
+                      icon: const Icon(Icons.local_cafe_outlined),
+                      label: const Text('Buy me a coffee'),
                     ),
             ),
           ],

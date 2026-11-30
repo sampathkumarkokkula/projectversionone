@@ -211,7 +211,7 @@ if ($release) {
     $checksum = ''
 }
 $supportButton = if ($donation) {
-    "<a class=`"btn`" href=`"$(Html $donation)`" rel=`"noopener`">&#9749; Buy me a chai</a>"
+    "<a class=`"btn`" href=`"$(Html $donation)`" rel=`"noopener`">&#9749; Buy me a coffee</a>"
 } else {
     '<p style="margin:0"><strong>Donations open soon.</strong> Telling a friend about BVM helps too.</p>'
 }
@@ -219,8 +219,8 @@ $support = @"
 <section id="support">
       <div class="wrap">
         <div class="support">
-          <h2>Keep BVM private and ad-free</h2>
-          <p>BVM is made by one person. There are no ads and no trackers, and your data is never sold, so the servers that carry your messages are paid for by people like you. If BVM keeps a conversation of yours safe, a cup of chai keeps it running.</p>
+          <h2>Help keep BVM running</h2>
+          <p>BVM is built by a single developer, created to bring real end-to-end encryption to everyday conversations. There are no ads and no trackers, and your data is never sold, so the servers that carry your messages are paid for by the people who use it. If BVM keeps your conversations private, buying the developer a coffee helps keep it running.</p>
           $supportButton
         </div>
       </div>

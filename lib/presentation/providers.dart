@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:flutter/material.dart' show ThemeMode;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app/app_runtime.dart';
@@ -39,6 +40,20 @@ final messagesProvider = StreamProvider.autoDispose.family<List<Message>, String
 final usernameProvider = StreamProvider<String?>(
   (ref) => ref.watch(servicesProvider).db.watchValue('self.username'),
 );
+
+/// KeyValues key of the chosen app theme ('light', 'dark' or 'system').
+const String themeModeKey = 'ui.theme';
+
+/// The app theme. Light unless the user picked another one in Settings.
+final themeModeProvider = StreamProvider<ThemeMode>(
+  (ref) => ref.watch(servicesProvider).db.watchValue(themeModeKey).map(parseThemeMode),
+);
+
+ThemeMode parseThemeMode(String? value) => switch (value) {
+      'dark' => ThemeMode.dark,
+      'system' => ThemeMode.system,
+      _ => ThemeMode.light,
+    };
 
 /// Own display name (null = none set).
 final displayNameProvider = StreamProvider<String?>(

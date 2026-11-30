@@ -67,6 +67,8 @@ class _BvmAppState extends ConsumerState<BvmApp> {
       debugShowCheckedModeBanner: false,
       theme: buildTheme(Brightness.light),
       darkTheme: buildTheme(Brightness.dark),
+      // Light by default; Settings > Theme switches it at any time.
+      themeMode: ref.watch(themeModeProvider).value ?? ThemeMode.light,
       home: const _RootGate(),
       builder: (context, child) => Stack(
         children: [
@@ -137,8 +139,7 @@ class MisconfiguredApp extends StatelessWidget {
             SizedBox(height: 16),
             Text(
               'This build of BVM has no server configuration.\n\n'
-              'Create a free Supabase project, put its URL and publishable key into .env '
-              '(see .env.example) and rebuild with scripts/build-apk.ps1.',
+              'Fill in .env (see .env.example) and rebuild with scripts/build-apk.ps1.',
               textAlign: TextAlign.center,
             ),
           ],

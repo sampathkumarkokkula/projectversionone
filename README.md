@@ -189,6 +189,15 @@ Keep the project outside OneDrive (sync corrupts Gradle/Cargo outputs).
    select private.block_email('someone@example.com');  -- ban one address
    select private.block_email_domain('spam.example');  -- ban a domain
    update public.users set suspended_at = null where username = 'name';  -- lift a suspension
+
+   -- Phone number of one user (stored encrypted; decrypt only for abuse
+   -- reports or legal requests, and look up one person, not everyone):
+   select u.username, au.email,
+          extensions.pgp_sym_decrypt(c.phone_enc, private.contact_key()) as phone
+     from private.user_contact c
+     join auth.users au on au.id = c.user_id
+     left join public.users u on u.id = c.user_id
+    where u.username = 'name';
    ```
 3. **E-mail one-time codes:**
    * Authentication > Sign In / Providers > Email: enabled (default).
