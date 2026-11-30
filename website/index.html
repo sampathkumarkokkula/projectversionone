@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BVM: private messages that stay between two phones</title>
+  <meta name="description" content="BVM is an end-to-end encrypted 1-to-1 messenger for Android. Your chat history lives only on your phones. No ads, no trackers.">
+  <meta name="referrer" content="no-referrer">
+  <meta property="og:title" content="BVM: private 1-to-1 messenger">
+  <meta property="og:description" content="End-to-end encrypted chats that live only on your two phones. No ads, no trackers.">
+  <meta property="og:image" content="feature-graphic.png">
+  <meta name="theme-color" content="#2f5d62">
+  <link rel="icon" href="icon-512.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="wrap">
+      <a class="brand" href="./"><img src="icon-512.png" alt="">BVM</a>
+      <nav>
+        <a href="#features" class="hide-sm">Features</a>
+        <a href="#install" class="hide-sm">Install</a>
+        <a href="#faq" class="hide-sm">FAQ</a>
+        <a href="privacy.html">Privacy</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <div class="hero">
+      <div class="wrap">
+        <img class="icon" src="icon-512.png" alt="BVM app icon">
+        <h1>Private messages that stay<br>between two phones.</h1>
+        <p class="lead">BVM is a 1-to-1 messenger for text and photos. Everything is end-to-end encrypted, and your chat history is stored only on your phone and theirs. Never on a server.</p>
+        {{DOWNLOAD_BUTTON}}
+        <div class="meta">{{DOWNLOAD_META}}</div>
+      </div>
+    </div>
+
+    <section id="features">
+      <div class="wrap">
+        <h2>Built for privacy, not for profit from your data</h2>
+        <p class="sub">No ads, no trackers, no contact upload. The server only passes encrypted envelopes along and deletes them once they arrive.</p>
+        <div class="grid">
+          <div class="card"><div class="emoji">🔐</div><h3>End-to-end encrypted</h3><p>Messages and photos are encrypted on your phone with the Double Ratchet protocol. Nobody in between can read them, including us.</p></div>
+          <div class="card"><div class="emoji">📱</div><h3>History only on your phones</h3><p>Chats live in an encrypted database on the two phones. The server keeps nothing once a message is delivered.</p></div>
+          <div class="card"><div class="emoji">🗝️</div><h3>Secondary password</h3><p>A second password that opens the app normally but quietly erases the chat you chose, on both phones.</p></div>
+          <div class="card"><div class="emoji">⏳</div><h3>Auto-delete timers</h3><p>Let messages disappear after a day or a week. Expired messages are removed from both phones.</p></div>
+          <div class="card"><div class="emoji">📷</div><h3>Photos without location</h3><p>Location, camera and time details are stripped from every photo before it is encrypted and sent.</p></div>
+          <div class="card"><div class="emoji">🚫</div><h3>Screenshots blocked</h3><p>Screenshots, screen recording and app previews are blocked. No online status, no "last seen".</p></div>
+          <div class="card"><div class="emoji">🔖</div><h3>Saved Messages</h3><p>A private notes chat for yourself. What you save there never leaves your phone.</p></div>
+          <div class="card"><div class="emoji">🔔</div><h3>Silent notifications</h3><p>Alerts say only "New message": never who wrote or what, and nothing shows on a locked screen.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="install">
+      <div class="wrap">
+        <h2>How to install</h2>
+        <p class="sub">BVM is installed directly from this site for now. It needs Android 8.0 or newer.</p>
+        <ol class="steps">
+          <li><strong>Download the app</strong>Tap the download button above on your Android phone. Your browser may ask whether to keep the file: choose <em>Download anyway</em>.</li>
+          <li><strong>Allow the install</strong>Open the downloaded <code>bvm.apk</code>. If Android asks, allow your browser or Files app to <em>install unknown apps</em>.</li>
+          <li><strong>Confirm</strong>Google Play Protect may say it doesn't recognise the developer yet. Tap <em>More details</em> &gt; <em>Install anyway</em>.</li>
+          <li><strong>Sign up</strong>Open BVM, pick a username, confirm your e-mail with a one-time code and set your app password. Share your username with the people you want to talk to.</li>
+        </ol>
+        {{CHECKSUM_BLOCK}}
+      </div>
+    </section>
+
+    <section id="faq">
+      <div class="wrap">
+        <h2>Questions</h2>
+        <p class="sub">&nbsp;</p>
+        <details><summary>Is BVM free?</summary><p>Yes. There are no ads and no paid tiers you need. Some extra features may come with an optional paid plan later.</p></details>
+        <details><summary>Can you read my messages?</summary><p>No. Messages are encrypted on your phone before they leave it, and only the other person's phone can decrypt them. The server sees only encrypted data, which it deletes after delivery.</p></details>
+        <details><summary>What happens if I lose my phone?</summary><p>Sign in on the new phone with your e-mail and your existing app password: your contacts, name, picture and settings come back from an encrypted backup. Chat history is never backed up, so chats start empty.</p></details>
+        <details><summary>Who can find me?</summary><p>Only people who know your exact username. There is no directory to browse, and your phone number and e-mail are never shown to anyone.</p></details>
+        <details><summary>Is it on Google Play?</summary><p>Not yet. Until then you can install it from this site; updates are announced here.</p></details>
+        <details><summary>How do I update?</summary><p>Download the new version from this page and install it over the old one. Your chats are kept. Don't uninstall first: that erases the chats on that phone.</p></details>
+      </div>
+    </section>
+
+    {{SUPPORT_BLOCK}}
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <span>© {{YEAR}} BVM</span>
+      <span><a href="privacy.html">Privacy policy</a> · <a href="mailto:{{CONTACT}}">{{CONTACT}}</a></span>
+    </div>
+  </footer>
+</body>
+</html>

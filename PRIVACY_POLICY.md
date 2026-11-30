@@ -1,6 +1,6 @@
-# BVM Privacy Policy (draft)
+# BVM Privacy Policy
 
-Status: draft for review, version 0.1, 31 October 2026.
+Last updated: 30 November 2026.
 
 ## Summary
 
@@ -12,7 +12,7 @@ your messages.
 
 ## Who is responsible
 
-[BVM, bvm.apps.official@gmail.com]
+BVM, bvm.apps.official@gmail.com
 
 ## What we store on our servers, and why
 

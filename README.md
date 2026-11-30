@@ -345,6 +345,18 @@ yet; their server side is covered by `rls_v2_test.sql`.
 5. Unlock the app once on each phone: that creates the encrypted account
    backup. Only after that does a new sign-in restore passwords and contacts.
 
+## Website and APK downloads
+
+The site source is in `website/` (static HTML/CSS, no scripts or trackers).
+`scripts\publish-website.ps1` builds it into `build\website` (privacy page
+generated from `PRIVACY_POLICY.md`) and pushes it to a separate **public**
+repository (`WEBSITE_REPO` in `.env`) served by GitHub Pages. With
+`-ReleaseApk` it first uploads `dist\bvm-<version>-release.apk` as a GitHub
+Release asset `bvm.apk`; the download button always points at
+`https://github.com/<repo>/releases/latest/download/bvm.apk`. This repository
+stays private; the public one only holds the generated site and the APKs.
+`-BuildOnly` builds locally for a preview.
+
 ## Before real users
 
 Work through [docs/GO_LIVE.md](docs/GO_LIVE.md): the decisions only you can
