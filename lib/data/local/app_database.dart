@@ -57,6 +57,18 @@ class Chats extends Table {
   /// on the peer's phone.
   BoolColumn get eraseWithSecondary => boolean().withDefault(const Constant(false))();
 
+  // ---- schema v5 ----
+
+  /// Messages that arrived at or before this local time are hidden at once
+  /// and then deleted in the background (secondary-password wipe), so the
+  /// unlock takes the same time however large the chat is.
+  IntColumn get clearedAt => integer().nullable()();
+
+  /// Set when the peer's keys changed. Nothing is sent to them until the
+  /// user has seen the change and tapped "OK" (a server swapping keys cannot
+  /// silently receive the next messages).
+  IntColumn get keyChangedAt => integer().nullable()();
+
   @override
   Set<Column<Object>> get primaryKey => {peerId};
 }
@@ -135,13 +147,25 @@ const String selfAvatarId = 'self';
 /// KeyValues key of this user's own display name.
 const String selfDisplayNameKey = 'self.displayName';
 
-/// Display names: 1-40 characters, no line breaks or control characters.
+/// Display names: 1-40 characters. Control and invisible format characters
+/// (direction overrides, zero-width marks, ...) are removed, stacks of
+/// combining marks are cut to two, and names that imitate the notes chat or
+/// the app itself are refused (audit L4).
 String? cleanDisplayName(String? value) {
   if (value == null) return null;
-  final cleaned = value.replaceAll(RegExp(r'[\u0000-\u001F\u007F\u200B-\u200F\u202A-\u202E\u2066-\u2069]'), ' ').trim();
-  final collapsed = cleaned.replaceAll(RegExp(r'\s+'), ' ');
+  final cleaned = value
+      .replaceAll(RegExp(r'[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\u115F\u1160\u3164\uFFA0]', unicode: true), ' ')
+      .replaceAllMapped(RegExp(r'(\p{M}{2})\p{M}+', unicode: true), (m) => m.group(1)!)
+      .trim();
+  final collapsed = cleaned.replaceAll(RegExp(r'\s+', unicode: true), ' ');
   if (collapsed.isEmpty) return null;
-  return collapsed.length > 40 ? collapsed.substring(0, 40).trim() : collapsed;
+  final runes = collapsed.runes.toList();
+  final short = runes.length > 40 ? String.fromCharCodes(runes.take(40)).trim() : collapsed;
+  final plain = short.toLowerCase().replaceAll(RegExp(r'[^a-z]'), '');
+  if (plain.contains('savedmessages') || plain == 'you' || short.contains('(You)') || plain.startsWith('bvm')) {
+    return null;
+  }
+  return short.isEmpty ? null : short;
 }
 
 /// KeyValues key of this user's own user id.
@@ -160,7 +184,16 @@ extension ChatNames on Chat {
   bool get isSavedMessages => peerIdentityKey == savedMessagesMarker;
 
   /// What the app shows for this contact: their display name, else username.
-  String get name => isSavedMessages ? savedMessagesTitle : peerDisplayName ?? peerUsername;
+  /// A message request shows the username only: a self-chosen name from a
+  /// stranger could imitate a friend.
+  String get name {
+    if (isSavedMessages) return savedMessagesTitle;
+    if (!accepted) return peerUsername;
+    return peerDisplayName ?? peerUsername;
+  }
+
+  /// The peer's keys changed and the user has not confirmed it yet.
+  bool get keyChangePending => keyChangedAt != null;
 
   /// Whose picture the chat shows (own picture for Saved Messages).
   String get avatarOwnerId => isSavedMessages ? selfAvatarId : peerId;
@@ -257,7 +290,7 @@ class AppDatabase extends _$AppDatabase implements LocalSettings {
   AppDatabase(super.executor);
 
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -282,6 +315,10 @@ class AppDatabase extends _$AppDatabase implements LocalSettings {
             // Before v4 the secondary password erased every timer chat; keep
             // exactly those selected so an update removes no protection.
             await customStatement('UPDATE chats SET erase_with_secondary = 1 WHERE timer_seconds IS NOT NULL');
+          }
+          if (from < 5) {
+            await m.addColumn(chats, chats.clearedAt);
+            await m.addColumn(chats, chats.keyChangedAt);
           }
         },
         beforeOpen: (details) async {
@@ -344,7 +381,8 @@ class AppDatabase extends _$AppDatabase implements LocalSettings {
     final newestId = subqueryExpression<String>(
       selectOnly(inner)
         ..addColumns([inner.id])
-        ..where(inner.chatId.equalsExp(chats.peerId))
+        ..where(inner.chatId.equalsExp(chats.peerId) &
+            (chats.clearedAt.isNull() | inner.localAt.isBiggerThan(chats.clearedAt)))
         ..orderBy([OrderingTerm.desc(inner.localAt)])
         ..limit(1),
     );
@@ -368,15 +406,34 @@ class AppDatabase extends _$AppDatabase implements LocalSettings {
   /// Newest first. Messages past their expiry are hidden even before the
   /// sweep physically deletes them.
   Stream<List<Message>> watchMessages(String chatId, {required int Function() now}) {
-    return (select(messages)
-          ..where((m) => m.chatId.equals(chatId))
-          ..orderBy([(m) => OrderingTerm.desc(m.localAt), (m) => OrderingTerm.desc(m.sentAt)]))
-        .watch()
-        .map((rows) {
+    final query = select(messages).join([innerJoin(chats, chats.peerId.equalsExp(messages.chatId))])
+      ..where(messages.chatId.equals(chatId) &
+          (chats.clearedAt.isNull() | messages.localAt.isBiggerThan(chats.clearedAt)))
+      ..orderBy([OrderingTerm.desc(messages.localAt), OrderingTerm.desc(messages.sentAt)]);
+    return query.watch().map((rows) {
       final t = now();
-      return rows.where((m) => m.expiresAt == null || m.expiresAt! > t).toList();
+      return [
+        for (final row in rows)
+          if (row.readTable(messages) case final m when m.expiresAt == null || m.expiresAt! > t) m,
+      ];
     });
   }
+
+  /// Deletes what a secondary-password wipe hid (see [Chats.clearedAt]).
+  /// Returns the number of messages deleted.
+  Future<int> purgeClearedMessages() => transaction(() async {
+        var deleted = 0;
+        for (final chat in await (select(chats)..where((c) => c.clearedAt.isNotNull())).get()) {
+          final cutoff = chat.clearedAt!;
+          deleted += await (delete(messages)
+                ..where((m) => m.chatId.equals(chat.peerId) & m.localAt.isSmallerOrEqualValue(cutoff)))
+              .go();
+          await (delete(mediaParts)
+                ..where((p) => p.chatId.equals(chat.peerId) & p.createdAt.isSmallerOrEqualValue(cutoff)))
+              .go();
+        }
+        return deleted;
+      });
 
   Future<void> deleteMessagesByIds(Iterable<String> ids) async {
     final list = ids.toList();
@@ -406,7 +463,8 @@ class AppDatabase extends _$AppDatabase implements LocalSettings {
     final q = select(messages).join([innerJoin(chats, chats.peerId.equalsExp(messages.chatId))])
       ..where(messages.kind.equals(MessageKind.text.name) &
           messages.body.like('%$escaped%', escapeChar: r'\') &
-          (messages.expiresAt.isNull() | messages.expiresAt.isBiggerThanValue(now)))
+          (messages.expiresAt.isNull() | messages.expiresAt.isBiggerThanValue(now)) &
+          (chats.clearedAt.isNull() | messages.localAt.isBiggerThan(chats.clearedAt)))
       ..orderBy([OrderingTerm.desc(messages.localAt)])
       ..limit(limit);
     if (chatId != null) q.where(messages.chatId.equals(chatId));

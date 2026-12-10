@@ -85,7 +85,11 @@ Future<void> showEnlargedAvatar(
                 maxScale: 4,
                 child: AspectRatio(
                   aspectRatio: 1,
-                  child: Image.memory(bytes, fit: BoxFit.contain, gaplessPlayback: true),
+                  child: Image(
+                    image: ResizeImage(MemoryImage(bytes), width: 1024, height: 1024, policy: ResizeImagePolicy.fit),
+                    fit: BoxFit.contain,
+                    gaplessPlayback: true,
+                  ),
                 ),
               ),
             ),

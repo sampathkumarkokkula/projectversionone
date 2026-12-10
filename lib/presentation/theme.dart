@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
-const Color _seed = Color(0xFF2F5D62);
+/// BVM lavender. Material 3 derives readable light and dark tones from it.
+const Color _seed = Color(0xFFB49EF4);
 
 ThemeData buildTheme(Brightness brightness) {
   final scheme = ColorScheme.fromSeed(seedColor: _seed, brightness: brightness);

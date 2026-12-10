@@ -60,12 +60,12 @@ void main() {
       expect(await lock.verify(''), UnlockResult.invalid);
     });
 
-    test('every attempt evaluates both verifiers, whatever the outcome', () async {
+    test('every attempt evaluates all three verifiers, whatever the outcome', () async {
       await lock.configure(main: mainPw, secondary: secondaryPw);
       for (final attempt in [mainPw, secondaryPw, 'wrong password']) {
         hasher.verifications = 0;
         await lock.verify(attempt);
-        expect(hasher.verifications, 2, reason: 'attempt "$attempt" must cost two hashes');
+        expect(hasher.verifications, 3, reason: 'attempt "$attempt" must cost three hashes');
       }
     });
 
@@ -133,6 +133,32 @@ void main() {
       await lock.configure(main: mainPw, secondary: secondaryPw);
       expect(await lock.changePassword(mode: UnlockMode.normal, current: secondaryPw, next: 'whatever123'), isFalse);
       expect(await lock.changePassword(mode: UnlockMode.duress, current: mainPw, next: 'whatever123'), isFalse);
+    });
+
+    test('audit H1: a duress session answers exactly like a normal one and never reaches the main slot', () async {
+      await lock.configure(main: mainPw, secondary: secondaryPw);
+      // Setting the secondary to the session's own password: same refusal.
+      await expectLater(
+        lock.setSecondary(mode: UnlockMode.normal, current: mainPw, next: mainPw),
+        throwsA(isA<PasswordPolicyException>()),
+      );
+      await expectLater(
+        lock.setSecondary(mode: UnlockMode.duress, current: secondaryPw, next: secondaryPw),
+        throwsA(isA<PasswordPolicyException>()),
+      );
+      // A "secondary password" chosen in a duress session is another duress
+      // password; the owner's main password keeps working.
+      expect(await lock.setSecondary(mode: UnlockMode.duress, current: secondaryPw, next: 'coercer second'), isTrue);
+      expect(await lock.verify('coercer second'), UnlockResult.duress);
+      expect(await lock.verify(mainPw), UnlockResult.normal);
+      expect(await lock.verify(secondaryPw), UnlockResult.duress);
+      // Both kinds of session do the same number of hashes for a change.
+      hasher.verifications = 0;
+      await lock.changePassword(mode: UnlockMode.normal, current: mainPw, next: 'another main pw');
+      final normalCost = hasher.verifications;
+      hasher.verifications = 0;
+      await lock.changePassword(mode: UnlockMode.duress, current: secondaryPw, next: 'another duress');
+      expect(hasher.verifications, normalCost);
     });
 
     test('removing the secondary password', () async {

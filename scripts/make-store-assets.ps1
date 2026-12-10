@@ -8,7 +8,8 @@
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 $repo = Split-Path -Parent $PSScriptRoot
-$teal = [System.Drawing.Color]::FromArgb(255, 0x2F, 0x5D, 0x62)
+$teal = [System.Drawing.Color]::FromArgb(255, 0xB4, 0x9E, 0xF4)   # BVM lavender
+$inkBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(255, 0x1E, 0x14, 0x42))
 
 # The 108-unit adaptive-icon artwork as a GDI+ path (keyhole as a hole).
 function New-IconPath([float] $scale, [float] $dx, [float] $dy) {
@@ -54,7 +55,7 @@ function Save-Icon([int] $size, [string] $path, [bool] $round) {
     # The artwork spans x 30..78 / y 32..76 of 108; enlarge for a legacy icon.
     $scale = $size / 108.0 * 1.35
     $off = ($size - 108 * $scale) / 2
-    $g.FillPath([System.Drawing.Brushes]::White, (New-IconPath $scale $off $off))
+    $g.FillPath($inkBrush, (New-IconPath $scale $off $off))
     New-Item -ItemType Directory -Force -Path (Split-Path $path) | Out-Null
     $bmp.Save($path, [System.Drawing.Imaging.ImageFormat]::Png)
     $g.Dispose(); $bmp.Dispose()
@@ -72,12 +73,12 @@ Save-Icon 512 (Join-Path $store 'icon-512.png') $false
 $bmp, $g = New-Canvas 1024 500
 $g.Clear($teal)
 $scale = 4.6
-$g.FillPath([System.Drawing.Brushes]::White, (New-IconPath $scale (40 - 30 * $scale + 60) (250 - 54 * $scale)))
+$g.FillPath($inkBrush, (New-IconPath $scale (40 - 30 * $scale + 60) (250 - 54 * $scale)))
 $title = New-Object System.Drawing.Font('Segoe UI Semibold', 96, [System.Drawing.FontStyle]::Regular, [System.Drawing.GraphicsUnit]::Pixel)
 $sub = New-Object System.Drawing.Font('Segoe UI', 38, [System.Drawing.FontStyle]::Regular, [System.Drawing.GraphicsUnit]::Pixel)
-$g.DrawString('BVM', $title, [System.Drawing.Brushes]::White, 440, 140)
-$g.DrawString('Private 1-to-1 messenger', $sub, [System.Drawing.Brushes]::White, 446, 265)
-$g.DrawString('End-to-end encrypted', $sub, [System.Drawing.Brushes]::White, 446, 315)
+$g.DrawString('BVM', $title, $inkBrush, 440, 140)
+$g.DrawString('Private 1-to-1 messenger', $sub, $inkBrush, 446, 265)
+$g.DrawString('End-to-end encrypted', $sub, $inkBrush, 446, 315)
 $bmp.Save((Join-Path $store 'feature-graphic-1024x500.png'), [System.Drawing.Imaging.ImageFormat]::Png)
 $g.Dispose(); $bmp.Dispose()
 

@@ -198,6 +198,28 @@ class $ChatsTable extends Chats with TableInfo<$ChatsTable, Chat> {
     ),
     defaultValue: const Constant(false),
   );
+  static const VerificationMeta _clearedAtMeta = const VerificationMeta(
+    'clearedAt',
+  );
+  @override
+  late final GeneratedColumn<int> clearedAt = GeneratedColumn<int>(
+    'cleared_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _keyChangedAtMeta = const VerificationMeta(
+    'keyChangedAt',
+  );
+  @override
+  late final GeneratedColumn<int> keyChangedAt = GeneratedColumn<int>(
+    'key_changed_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     peerId,
@@ -216,6 +238,8 @@ class $ChatsTable extends Chats with TableInfo<$ChatsTable, Chat> {
     directoryCheckedAt,
     peerDisplayName,
     eraseWithSecondary,
+    clearedAt,
+    keyChangedAt,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -373,6 +397,21 @@ class $ChatsTable extends Chats with TableInfo<$ChatsTable, Chat> {
         ),
       );
     }
+    if (data.containsKey('cleared_at')) {
+      context.handle(
+        _clearedAtMeta,
+        clearedAt.isAcceptableOrUnknown(data['cleared_at']!, _clearedAtMeta),
+      );
+    }
+    if (data.containsKey('key_changed_at')) {
+      context.handle(
+        _keyChangedAtMeta,
+        keyChangedAt.isAcceptableOrUnknown(
+          data['key_changed_at']!,
+          _keyChangedAtMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -446,6 +485,14 @@ class $ChatsTable extends Chats with TableInfo<$ChatsTable, Chat> {
         DriftSqlType.bool,
         data['${effectivePrefix}erase_with_secondary'],
       )!,
+      clearedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}cleared_at'],
+      ),
+      keyChangedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}key_changed_at'],
+      ),
     );
   }
 
@@ -498,6 +545,16 @@ class Chat extends DataClass implements Insertable<Chat> {
   /// unlocking with the secondary password deletes this conversation here and
   /// on the peer's phone.
   final bool eraseWithSecondary;
+
+  /// Messages that arrived at or before this local time are hidden at once
+  /// and then deleted in the background (secondary-password wipe), so the
+  /// unlock takes the same time however large the chat is.
+  final int? clearedAt;
+
+  /// Set when the peer's keys changed. Nothing is sent to them until the
+  /// user has seen the change and tapped "OK" (a server swapping keys cannot
+  /// silently receive the next messages).
+  final int? keyChangedAt;
   const Chat({
     required this.peerId,
     required this.peerUsername,
@@ -515,6 +572,8 @@ class Chat extends DataClass implements Insertable<Chat> {
     required this.directoryCheckedAt,
     this.peerDisplayName,
     required this.eraseWithSecondary,
+    this.clearedAt,
+    this.keyChangedAt,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -541,6 +600,12 @@ class Chat extends DataClass implements Insertable<Chat> {
       map['peer_display_name'] = Variable<String>(peerDisplayName);
     }
     map['erase_with_secondary'] = Variable<bool>(eraseWithSecondary);
+    if (!nullToAbsent || clearedAt != null) {
+      map['cleared_at'] = Variable<int>(clearedAt);
+    }
+    if (!nullToAbsent || keyChangedAt != null) {
+      map['key_changed_at'] = Variable<int>(keyChangedAt);
+    }
     return map;
   }
 
@@ -568,6 +633,12 @@ class Chat extends DataClass implements Insertable<Chat> {
           ? const Value.absent()
           : Value(peerDisplayName),
       eraseWithSecondary: Value(eraseWithSecondary),
+      clearedAt: clearedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(clearedAt),
+      keyChangedAt: keyChangedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(keyChangedAt),
     );
   }
 
@@ -593,6 +664,8 @@ class Chat extends DataClass implements Insertable<Chat> {
       directoryCheckedAt: serializer.fromJson<int>(json['directoryCheckedAt']),
       peerDisplayName: serializer.fromJson<String?>(json['peerDisplayName']),
       eraseWithSecondary: serializer.fromJson<bool>(json['eraseWithSecondary']),
+      clearedAt: serializer.fromJson<int?>(json['clearedAt']),
+      keyChangedAt: serializer.fromJson<int?>(json['keyChangedAt']),
     );
   }
   @override
@@ -615,6 +688,8 @@ class Chat extends DataClass implements Insertable<Chat> {
       'directoryCheckedAt': serializer.toJson<int>(directoryCheckedAt),
       'peerDisplayName': serializer.toJson<String?>(peerDisplayName),
       'eraseWithSecondary': serializer.toJson<bool>(eraseWithSecondary),
+      'clearedAt': serializer.toJson<int?>(clearedAt),
+      'keyChangedAt': serializer.toJson<int?>(keyChangedAt),
     };
   }
 
@@ -635,6 +710,8 @@ class Chat extends DataClass implements Insertable<Chat> {
     int? directoryCheckedAt,
     Value<String?> peerDisplayName = const Value.absent(),
     bool? eraseWithSecondary,
+    Value<int?> clearedAt = const Value.absent(),
+    Value<int?> keyChangedAt = const Value.absent(),
   }) => Chat(
     peerId: peerId ?? this.peerId,
     peerUsername: peerUsername ?? this.peerUsername,
@@ -654,6 +731,8 @@ class Chat extends DataClass implements Insertable<Chat> {
         ? peerDisplayName.value
         : this.peerDisplayName,
     eraseWithSecondary: eraseWithSecondary ?? this.eraseWithSecondary,
+    clearedAt: clearedAt.present ? clearedAt.value : this.clearedAt,
+    keyChangedAt: keyChangedAt.present ? keyChangedAt.value : this.keyChangedAt,
   );
   Chat copyWithCompanion(ChatsCompanion data) {
     return Chat(
@@ -697,6 +776,10 @@ class Chat extends DataClass implements Insertable<Chat> {
       eraseWithSecondary: data.eraseWithSecondary.present
           ? data.eraseWithSecondary.value
           : this.eraseWithSecondary,
+      clearedAt: data.clearedAt.present ? data.clearedAt.value : this.clearedAt,
+      keyChangedAt: data.keyChangedAt.present
+          ? data.keyChangedAt.value
+          : this.keyChangedAt,
     );
   }
 
@@ -718,7 +801,9 @@ class Chat extends DataClass implements Insertable<Chat> {
           ..write('refreshProfile: $refreshProfile, ')
           ..write('directoryCheckedAt: $directoryCheckedAt, ')
           ..write('peerDisplayName: $peerDisplayName, ')
-          ..write('eraseWithSecondary: $eraseWithSecondary')
+          ..write('eraseWithSecondary: $eraseWithSecondary, ')
+          ..write('clearedAt: $clearedAt, ')
+          ..write('keyChangedAt: $keyChangedAt')
           ..write(')'))
         .toString();
   }
@@ -741,6 +826,8 @@ class Chat extends DataClass implements Insertable<Chat> {
     directoryCheckedAt,
     peerDisplayName,
     eraseWithSecondary,
+    clearedAt,
+    keyChangedAt,
   );
   @override
   bool operator ==(Object other) =>
@@ -761,7 +848,9 @@ class Chat extends DataClass implements Insertable<Chat> {
           other.refreshProfile == this.refreshProfile &&
           other.directoryCheckedAt == this.directoryCheckedAt &&
           other.peerDisplayName == this.peerDisplayName &&
-          other.eraseWithSecondary == this.eraseWithSecondary);
+          other.eraseWithSecondary == this.eraseWithSecondary &&
+          other.clearedAt == this.clearedAt &&
+          other.keyChangedAt == this.keyChangedAt);
 }
 
 class ChatsCompanion extends UpdateCompanion<Chat> {
@@ -781,6 +870,8 @@ class ChatsCompanion extends UpdateCompanion<Chat> {
   final Value<int> directoryCheckedAt;
   final Value<String?> peerDisplayName;
   final Value<bool> eraseWithSecondary;
+  final Value<int?> clearedAt;
+  final Value<int?> keyChangedAt;
   final Value<int> rowid;
   const ChatsCompanion({
     this.peerId = const Value.absent(),
@@ -799,6 +890,8 @@ class ChatsCompanion extends UpdateCompanion<Chat> {
     this.directoryCheckedAt = const Value.absent(),
     this.peerDisplayName = const Value.absent(),
     this.eraseWithSecondary = const Value.absent(),
+    this.clearedAt = const Value.absent(),
+    this.keyChangedAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   ChatsCompanion.insert({
@@ -818,6 +911,8 @@ class ChatsCompanion extends UpdateCompanion<Chat> {
     this.directoryCheckedAt = const Value.absent(),
     this.peerDisplayName = const Value.absent(),
     this.eraseWithSecondary = const Value.absent(),
+    this.clearedAt = const Value.absent(),
+    this.keyChangedAt = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : peerId = Value(peerId),
        peerUsername = Value(peerUsername),
@@ -842,6 +937,8 @@ class ChatsCompanion extends UpdateCompanion<Chat> {
     Expression<int>? directoryCheckedAt,
     Expression<String>? peerDisplayName,
     Expression<bool>? eraseWithSecondary,
+    Expression<int>? clearedAt,
+    Expression<int>? keyChangedAt,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -864,6 +961,8 @@ class ChatsCompanion extends UpdateCompanion<Chat> {
       if (peerDisplayName != null) 'peer_display_name': peerDisplayName,
       if (eraseWithSecondary != null)
         'erase_with_secondary': eraseWithSecondary,
+      if (clearedAt != null) 'cleared_at': clearedAt,
+      if (keyChangedAt != null) 'key_changed_at': keyChangedAt,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -885,6 +984,8 @@ class ChatsCompanion extends UpdateCompanion<Chat> {
     Value<int>? directoryCheckedAt,
     Value<String?>? peerDisplayName,
     Value<bool>? eraseWithSecondary,
+    Value<int?>? clearedAt,
+    Value<int?>? keyChangedAt,
     Value<int>? rowid,
   }) {
     return ChatsCompanion(
@@ -904,6 +1005,8 @@ class ChatsCompanion extends UpdateCompanion<Chat> {
       directoryCheckedAt: directoryCheckedAt ?? this.directoryCheckedAt,
       peerDisplayName: peerDisplayName ?? this.peerDisplayName,
       eraseWithSecondary: eraseWithSecondary ?? this.eraseWithSecondary,
+      clearedAt: clearedAt ?? this.clearedAt,
+      keyChangedAt: keyChangedAt ?? this.keyChangedAt,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -959,6 +1062,12 @@ class ChatsCompanion extends UpdateCompanion<Chat> {
     if (eraseWithSecondary.present) {
       map['erase_with_secondary'] = Variable<bool>(eraseWithSecondary.value);
     }
+    if (clearedAt.present) {
+      map['cleared_at'] = Variable<int>(clearedAt.value);
+    }
+    if (keyChangedAt.present) {
+      map['key_changed_at'] = Variable<int>(keyChangedAt.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -984,6 +1093,8 @@ class ChatsCompanion extends UpdateCompanion<Chat> {
           ..write('directoryCheckedAt: $directoryCheckedAt, ')
           ..write('peerDisplayName: $peerDisplayName, ')
           ..write('eraseWithSecondary: $eraseWithSecondary, ')
+          ..write('clearedAt: $clearedAt, ')
+          ..write('keyChangedAt: $keyChangedAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -4464,6 +4575,8 @@ typedef $$ChatsTableCreateCompanionBuilder = ChatsCompanion Function({
   Value<int> directoryCheckedAt,
   Value<String?> peerDisplayName,
   Value<bool> eraseWithSecondary,
+  Value<int?> clearedAt,
+  Value<int?> keyChangedAt,
   Value<int> rowid,
 });
 typedef $$ChatsTableUpdateCompanionBuilder = ChatsCompanion Function({
@@ -4483,6 +4596,8 @@ typedef $$ChatsTableUpdateCompanionBuilder = ChatsCompanion Function({
   Value<int> directoryCheckedAt,
   Value<String?> peerDisplayName,
   Value<bool> eraseWithSecondary,
+  Value<int?> clearedAt,
+  Value<int?> keyChangedAt,
   Value<int> rowid,
 });
 
@@ -4594,6 +4709,16 @@ class $$ChatsTableFilterComposer extends Composer<_$AppDatabase, $ChatsTable> {
 
   ColumnFilters<bool> get eraseWithSecondary => $composableBuilder(
     column: $table.eraseWithSecondary,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get clearedAt => $composableBuilder(
+    column: $table.clearedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get keyChangedAt => $composableBuilder(
+    column: $table.keyChangedAt,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -4711,6 +4836,16 @@ class $$ChatsTableOrderingComposer
     column: $table.eraseWithSecondary,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<int> get clearedAt => $composableBuilder(
+    column: $table.clearedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get keyChangedAt => $composableBuilder(
+    column: $table.keyChangedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$ChatsTableAnnotationComposer
@@ -4794,6 +4929,14 @@ class $$ChatsTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<int> get clearedAt =>
+      $composableBuilder(column: $table.clearedAt, builder: (column) => column);
+
+  GeneratedColumn<int> get keyChangedAt => $composableBuilder(
+    column: $table.keyChangedAt,
+    builder: (column) => column,
+  );
+
   Expression<T> messagesRefs<T extends Object>(
     Expression<T> Function($$MessagesTableAnnotationComposer a) f,
   ) {
@@ -4864,6 +5007,8 @@ class $$ChatsTableTableManager
                 Value<int> directoryCheckedAt = const Value.absent(),
                 Value<String?> peerDisplayName = const Value.absent(),
                 Value<bool> eraseWithSecondary = const Value.absent(),
+                Value<int?> clearedAt = const Value.absent(),
+                Value<int?> keyChangedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ChatsCompanion(
                 peerId: peerId,
@@ -4882,6 +5027,8 @@ class $$ChatsTableTableManager
                 directoryCheckedAt: directoryCheckedAt,
                 peerDisplayName: peerDisplayName,
                 eraseWithSecondary: eraseWithSecondary,
+                clearedAt: clearedAt,
+                keyChangedAt: keyChangedAt,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -4902,6 +5049,8 @@ class $$ChatsTableTableManager
                 Value<int> directoryCheckedAt = const Value.absent(),
                 Value<String?> peerDisplayName = const Value.absent(),
                 Value<bool> eraseWithSecondary = const Value.absent(),
+                Value<int?> clearedAt = const Value.absent(),
+                Value<int?> keyChangedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ChatsCompanion.insert(
                 peerId: peerId,
@@ -4920,6 +5069,8 @@ class $$ChatsTableTableManager
                 directoryCheckedAt: directoryCheckedAt,
                 peerDisplayName: peerDisplayName,
                 eraseWithSecondary: eraseWithSecondary,
+                clearedAt: clearedAt,
+                keyChangedAt: keyChangedAt,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

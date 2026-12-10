@@ -26,7 +26,9 @@ final sessionProvider = NotifierProvider<SessionController, SessionState>(Sessio
 class SessionController extends Notifier<SessionState> {
   static const Duration gracePeriod = Duration(seconds: 60);
 
-  int? _hiddenAt;
+  /// Monotonic: changing the phone's clock cannot extend the grace period.
+  final Stopwatch _away = Stopwatch();
+  bool _hidden = false;
   Timer? _graceTimer;
 
   @override
@@ -47,7 +49,9 @@ class SessionController extends Notifier<SessionState> {
         state = const SessionState(AppPhase.unlocked, UnlockMode.normal);
       case UnlockResult.duress:
         try {
-          await services.wipe.duressWipe();
+          // Only the fast part waits: the chat looks empty at once, the
+          // rows are deleted right after (same unlock time as normal).
+          await services.wipe.duressHide();
         } on Object {
           // Never reveal the protected chats. A failed wipe looks exactly like
           // a mistyped password, so the next attempt simply tries again.
@@ -57,6 +61,8 @@ class SessionController extends Notifier<SessionState> {
       case UnlockResult.invalid:
         return result;
     }
+    unawaited(services.wipe.purgeHidden());
+    unawaited(services.wipe.ensureDecoySelection());
     unawaited(services.account.ensureSavedMessages());
     unawaited(ref.read(runtimeProvider).syncNow());
     // Android 13+: ask once for permission to show new-message alerts.
@@ -101,17 +107,19 @@ class SessionController extends Notifier<SessionState> {
   }
 
   void appHidden() {
-    _hiddenAt = ref.read(servicesProvider).clock.nowMs();
+    _away
+      ..reset()
+      ..start();
+    _hidden = true;
     _graceTimer?.cancel();
     if (state.phase == AppPhase.unlocked) _graceTimer = Timer(gracePeriod, lock);
   }
 
   void appShown() {
     _graceTimer?.cancel();
-    final hiddenAt = _hiddenAt;
-    _hiddenAt = null;
-    if (hiddenAt == null) return;
-    final away = ref.read(servicesProvider).clock.nowMs() - hiddenAt;
-    if (away >= gracePeriod.inMilliseconds) lock();
+    if (!_hidden) return;
+    _hidden = false;
+    _away.stop();
+    if (_away.elapsed >= gracePeriod) lock();
   }
 }

@@ -7,6 +7,7 @@ import 'package:hashlib/hashlib.dart' show sha256;
 import '../core/clock.dart';
 import '../core/ids.dart';
 import '../data/local/app_database.dart';
+import '../data/media/jpeg_info.dart';
 import 'models.dart';
 import 'outbound.dart';
 import 'payload.dart';
@@ -32,12 +33,18 @@ class ChatBlockedException implements Exception {
   const ChatBlockedException();
 }
 
-/// Shown when a contact's encryption keys change. Almost always harmless: they
-/// signed in on another phone or reinstalled BVM.
+/// Sending into a chat whose keys changed before the user confirmed it.
+class KeyChangeUnconfirmedException implements Exception {
+  const KeyChangeUnconfirmedException();
+}
+
+/// Shown when a contact's encryption keys change. Usually they reinstalled
+/// BVM or moved to a new phone; it can also mean someone is trying to read
+/// along, so nothing is sent until the user confirms.
 String securityCodeNotice(String name) =>
-    '$name signed in again or moved to a new phone, so your security code changed. '
-    'Messages stay end-to-end encrypted. To be sure it is really them, compare the '
-    'safety number in Chat info.';
+    '$name\'s security code changed. This happens when they reinstall BVM or move to a new '
+    'phone. If you did not expect it, compare the safety number in Chat info with them in '
+    'person or on a call before you continue. Nothing is sent until you tap OK.';
 
 /// One contact from the account backup.
 class BackupChat {
@@ -49,6 +56,7 @@ class BackupChat {
     this.timerChangedAt = 0,
     this.blocked = false,
     this.eraseWithSecondary = false,
+    this.signingKey,
   });
 
   final String peerId;
@@ -59,6 +67,20 @@ class BackupChat {
   final bool blocked;
   final bool eraseWithSecondary;
 
+  /// The peer's pinned Ed25519 key, compared with the directory on restore.
+  final String? signingKey;
+
+  BackupChat copyWith({bool? eraseWithSecondary}) => BackupChat(
+        peerId: peerId,
+        username: username,
+        displayName: displayName,
+        timerSeconds: timerSeconds,
+        timerChangedAt: timerChangedAt,
+        blocked: blocked,
+        eraseWithSecondary: eraseWithSecondary ?? this.eraseWithSecondary,
+        signingKey: signingKey,
+      );
+
   Map<String, Object?> toJson() => {
         'id': peerId,
         'u': username,
@@ -67,6 +89,7 @@ class BackupChat {
         'tc': timerChangedAt,
         'b': blocked,
         'p': eraseWithSecondary,
+        'k': signingKey,
       };
 
   static BackupChat? fromJson(Object? value) {
@@ -77,7 +100,9 @@ class BackupChat {
     final t = value['t'];
     final tc = value['tc'];
     final n = value['n'];
+    final k = value['k'];
     return BackupChat(
+      signingKey: k is String ? k : null,
       peerId: id,
       username: u,
       displayName: n is String ? n : null,
@@ -121,6 +146,12 @@ class MessageService {
   static const Duration imageServerTtl = Duration(days: 7);
 
   static const Duration _directoryCheckInterval = Duration(hours: 24);
+
+  /// Clock difference between two phones tolerated when applying a wipe.
+  static const Duration _wipeClockMargin = Duration(minutes: 5);
+
+  /// Same key as WipeService.walCheckpointKey: deletions to flush from the WAL.
+  static const String walCheckpointFlag = 'wal.checkpoint';
   static const int _idsPerEnvelope = 200;
   static const Duration _repairInterval = Duration(minutes: 10);
   static const String _profileVersionKey = 'profile.version';
@@ -133,6 +164,7 @@ class MessageService {
   /// Chats this user starts are accepted; an existing message request is
   /// accepted by starting a chat with that person.
   Future<Chat> ensureChat(PeerKeys peer) => db.transaction(() async {
+        if (peer.userId == await selfId()) throw StateError('a directory answer named this account');
         final existing = await db.chatById(peer.userId);
         if (existing != null) {
           if (!existing.accepted) await acceptChat(peer.userId);
@@ -153,15 +185,37 @@ class MessageService {
         return (await db.chatById(peer.userId))!;
       });
 
+  String? _selfIdCache;
+
+  /// This account's user id (null before registration).
+  Future<String?> selfId() async => _selfIdCache ??= await db.read(selfIdKey);
+
   /// Creates the personal notes chat ("Saved Messages (You)", id = own user
   /// id) if it is missing, and keeps its username current. Its messages stay
-  /// on this phone: no session, no relay, no backup of the content.
+  /// on this phone: no session, no relay, no backup of the content. A row
+  /// with the own id that is not marked as notes (it could only come from a
+  /// tampered directory answer) is turned back into the notes chat.
   Future<void> ensureSavedMessages({required String selfId, required String username}) =>
       db.transaction(() async {
         final existing = await db.chatById(selfId);
         if (existing != null) {
-          if (existing.isSavedMessages && existing.peerUsername != username) {
-            await _updateChat(selfId, ChatsCompanion(peerUsername: Value(username)));
+          if (!existing.isSavedMessages || existing.peerUsername != username) {
+            await _updateChat(
+              selfId,
+              ChatsCompanion(
+                peerUsername: Value(username),
+                peerIdentityKey: const Value(savedMessagesMarker),
+                peerSigningKey: const Value(savedMessagesMarker),
+                peerDisplayName: const Value(null),
+                accepted: const Value(true),
+                blocked: const Value(false),
+                timerSeconds: const Value(null),
+                keyChangedAt: const Value(null),
+                eraseWithSecondary: const Value(false),
+              ),
+            );
+            await (db.delete(db.olmSessions)..where((s) => s.peerId.equals(selfId))).go();
+            await (db.delete(db.outbox)..where((o) => o.recipientId.equals(selfId))).go();
           }
           return;
         }
@@ -202,6 +256,16 @@ class MessageService {
         ),
       );
 
+  /// A local, grey notice line in a chat (nothing is sent).
+  Future<void> addNotice(String chatId, String text) async {
+    if (await db.chatById(chatId) == null) return;
+    await _notice(chatId, text, clock.nowMs());
+  }
+
+  /// The user saw the key-change notice and continues: sending resumes.
+  Future<void> confirmKeyChange(String chatId) =>
+      _updateChat(chatId, const ChatsCompanion(keyChangedAt: Value(null)));
+
   /// Accepts a message request: receipts and the profile picture flow from now on.
   Future<void> acceptChat(String chatId) => _updateChat(chatId, const ChatsCompanion(accepted: Value(true)));
 
@@ -234,6 +298,7 @@ class MessageService {
   Future<Chat> _sendableChat(String chatId) async {
     final chat = await _requireChat(chatId);
     if (chat.blocked) throw const ChatBlockedException();
+    if (chat.keyChangePending) throw const KeyChangeUnconfirmedException();
     // Replying to a message request accepts it.
     if (!chat.accepted) await acceptChat(chatId);
     return chat;
@@ -402,7 +467,8 @@ class MessageService {
               .write(MessagesCompanion(status: Value(MessageStatus.read.name)));
         }
         final chat = await db.chatById(chatId);
-        if (chat == null || !chat.accepted || chat.blocked || !await crypto.hasSession(chatId)) return;
+        if (chat == null || !chat.accepted || chat.blocked || chat.keyChangePending) return;
+        if (!await crypto.hasSession(chatId)) return;
         for (final chunk in _chunks(unreadIds)) {
           await outbound.enqueue(chatId, ReceiptPayload(ids: chunk, read: true));
         }
@@ -414,7 +480,8 @@ class MessageService {
         for (final entry in idsByChat.entries) {
           if (entry.value.isEmpty) continue;
           final chat = await db.chatById(entry.key);
-          if (chat == null || !chat.accepted || chat.blocked || !await crypto.hasSession(entry.key)) continue;
+          if (chat == null || !chat.accepted || chat.blocked || chat.keyChangePending) continue;
+          if (!await crypto.hasSession(entry.key)) continue;
           for (final chunk in _chunks(entry.value)) {
             await outbound.enqueue(entry.key, ReceiptPayload(ids: chunk, read: false));
           }
@@ -460,15 +527,25 @@ class MessageService {
   /// Returns true when the keys changed.
   Future<bool> refreshPeerIdentity(PeerKeys peer) => db.transaction(() async {
         final chat = await db.chatById(peer.userId);
-        if (chat == null || chat.peerIdentityKey == peer.identityKey) return false;
-        final now = clock.nowMs();
-        await _updateChat(
-          peer.userId,
-          ChatsCompanion(peerIdentityKey: Value(peer.identityKey), peerSigningKey: Value(peer.signingKey)),
-        );
-        await _notice(peer.userId, securityCodeNotice(chat.name), now);
+        if (chat == null || chat.isSavedMessages || peer.userId == await selfId()) return false;
+        if (chat.peerIdentityKey == peer.identityKey && chat.peerSigningKey == peer.signingKey) return false;
+        await _repin(chat, peer, clock.nowMs());
         return true;
       });
+
+  /// New keys for an existing chat: pinned, announced, and sending paused
+  /// until the user confirms (audit M1).
+  Future<void> _repin(Chat chat, PeerKeys peer, int now) async {
+    await _updateChat(
+      chat.peerId,
+      ChatsCompanion(
+        peerIdentityKey: Value(peer.identityKey),
+        peerSigningKey: Value(peer.signingKey),
+        keyChangedAt: Value(now),
+      ),
+    );
+    await _notice(chat.peerId, securityCodeNotice(chat.name), now);
+  }
 
   /// Content-free message that sets up (or repairs) the Olm session.
   Future<void> sendHello(String peerId) =>
@@ -498,6 +575,7 @@ class MessageService {
               c.accepted.equals(true) & c.blocked.equals(false) & c.profileSentVersion.isSmallerThanValue(version)))
         .get();
     for (final chat in targets) {
+      if (chat.isSavedMessages || chat.keyChangePending) continue;
       if (!await crypto.hasSession(chat.peerId)) continue;
       await db.transaction(() async {
         await outbound.enqueue(
@@ -526,7 +604,8 @@ class MessageService {
   /// directory, never from a peer's own message.
   Future<void> applyDirectoryEntry(Chat chat, PeerKeys? entry) => db.transaction(() async {
         final now = clock.nowMs();
-        if (entry != null && entry.username != chat.peerUsername) {
+        // An answer for someone else is ignored.
+        if (entry != null && entry.userId == chat.peerId && entry.username != chat.peerUsername) {
           await _updateChat(chat.peerId, ChatsCompanion(peerUsername: Value(entry.username)));
           await _notice(chat.peerId, '${chat.name} changed their username from @${chat.peerUsername} to @${entry.username}.', now);
         }
@@ -543,10 +622,14 @@ class MessageService {
   static String _repairKey(String peerId) => 'repair.$peerId';
   static String _repairLastKey(String peerId) => 'repair.last.$peerId';
 
-  Future<void> _requestRepair(String peerId, int now) async {
+  /// Returns false when a repair was requested recently (also throttles the
+  /// "could not be decrypted" notice, so garbage envelopes cannot flood a chat).
+  Future<bool> _requestRepair(String peerId, int now) async {
     final last = int.tryParse(await db.read(_repairLastKey(peerId)) ?? '') ?? 0;
-    if (now - last < _repairInterval.inMilliseconds) return;
+    if (now - last < _repairInterval.inMilliseconds) return false;
+    if (await db.read(_repairKey(peerId)) != null) return false;
     await db.write(_repairKey(peerId), '$now');
+    return true;
   }
 
   /// Peers whose messages could not be decrypted and need a fresh session.
@@ -579,14 +662,23 @@ class MessageService {
             timerChangedAt: c.timerChangedAt,
             blocked: c.blocked,
             eraseWithSecondary: c.eraseWithSecondary,
+            signingKey: c.peerSigningKey,
           ),
       ];
 
   /// Re-creates a contact from the backup with an empty conversation. [peer]
   /// is their current directory entry (fresh keys are pinned).
+  ///
+  /// The directory answer must be for the contact asked about, and never for
+  /// this account (audit H4). When the contact's key differs from the one
+  /// pinned in the backup, the chat starts with a key-change notice and
+  /// sending paused (audit M2).
   Future<void> restoreChat(BackupChat saved, PeerKeys peer) => db.transaction(() async {
+        if (peer.userId != saved.peerId || peer.userId == await selfId()) return;
         if (await db.chatById(peer.userId) != null) return;
         final now = clock.nowMs();
+        final pinned = saved.signingKey;
+        final keyChanged = pinned != null && pinned != peer.signingKey;
         await db.into(db.chats).insert(
               ChatsCompanion.insert(
                 peerId: peer.userId,
@@ -601,8 +693,13 @@ class MessageService {
                 eraseWithSecondary: Value(saved.eraseWithSecondary),
                 peerDisplayName: Value(cleanDisplayName(saved.displayName)),
                 directoryCheckedAt: Value(now),
+                keyChangedAt: Value(keyChanged ? now : null),
               ),
             );
+        if (keyChanged) {
+          final chat = (await db.chatById(peer.userId))!;
+          await _notice(peer.userId, securityCodeNotice(chat.name), now);
+        }
       });
 
   Future<void> repairDone(String peerId) async {
@@ -636,17 +733,37 @@ class MessageService {
         final wire = WireEnvelope.tryParse(env.ciphertext);
         if (wire == null) return finish(const IncomingOutcome.skipped());
 
+        // Nothing ever comes from this account itself: the notes chat is
+        // local only, and an envelope "from me" can only be forged (audit H4).
+        if (env.senderId == await selfId()) return finish(const IncomingOutcome.skipped());
         var chat = await db.chatById(env.senderId);
-        final identityKey = sender?.identityKey ?? chat?.peerIdentityKey;
+        if (chat != null && chat.isSavedMessages) return finish(const IncomingOutcome.skipped());
+        // A directory answer for someone else is never used.
+        final directory = sender != null && sender.userId == env.senderId ? sender : null;
 
-        final String plaintext;
+        // The pinned key first; the directory's key only when the pinned one
+        // does not open a new session (the peer really has new keys).
+        String? plaintext;
+        var usedDirectoryKey = false;
         try {
-          plaintext = await crypto.decrypt(env.senderId, identityKey, wire);
+          plaintext = await crypto.decrypt(env.senderId, chat?.peerIdentityKey ?? directory?.identityKey, wire);
+          usedDirectoryKey = chat == null;
         } on Object {
-          if (chat != null && !chat.blocked && env.type == 'message') {
+          final pinned = chat?.peerIdentityKey;
+          if (wire.olmType == 0 && directory != null && pinned != null && directory.identityKey != pinned) {
+            try {
+              plaintext = await crypto.decrypt(env.senderId, directory.identityKey, wire);
+              usedDirectoryKey = true;
+            } on Object {
+              plaintext = null;
+            }
+          }
+        }
+        if (plaintext == null) {
+          final first = await _requestRepair(env.senderId, now);
+          if (first && chat != null && !chat.blocked && env.type == 'message') {
             await _notice(chat.peerId, 'A message could not be decrypted.', now);
           }
-          await _requestRepair(env.senderId, now);
           return finish(const IncomingOutcome.skipped());
         }
 
@@ -660,31 +777,27 @@ class MessageService {
           if (payload is! TextPayload && payload is! ImagePartPayload) {
             return finish(const IncomingOutcome.skipped());
           }
-          if (sender == null || sender.userId != env.senderId) {
-            return finish(const IncomingOutcome.skipped());
-          }
+          if (directory == null) return finish(const IncomingOutcome.skipped());
           // Someone new: a message request until this user accepts or replies.
           await db.into(db.chats).insert(
                 ChatsCompanion.insert(
-                  peerId: sender.userId,
-                  peerUsername: sender.username,
-                  peerIdentityKey: sender.identityKey,
-                  peerSigningKey: sender.signingKey,
+                  peerId: directory.userId,
+                  peerUsername: directory.username,
+                  peerIdentityKey: directory.identityKey,
+                  peerSigningKey: directory.signingKey,
                   createdAt: now,
                   lastActivityAt: now,
                   accepted: const Value(false),
                   directoryCheckedAt: Value(now),
                 ),
               );
-          chat = (await db.chatById(sender.userId))!;
-        } else if (sender != null && wire.olmType == 0 && sender.identityKey != chat.peerIdentityKey) {
+          chat = (await db.chatById(directory.userId))!;
+        } else if (usedDirectoryKey && directory != null) {
           // The new session was set up with a new identity key: the peer
-          // reinstalled the app or signed in on another phone.
-          await _updateChat(
-            env.senderId,
-            ChatsCompanion(peerIdentityKey: Value(sender.identityKey), peerSigningKey: Value(sender.signingKey)),
-          );
-          await _notice(chat.peerId, securityCodeNotice(chat.name), now);
+          // reinstalled the app or signed in on another phone, or someone is
+          // posing as them. Shown, and sending paused until confirmed.
+          await _repin(chat, directory, now);
+          chat = (await db.chatById(chat.peerId))!;
         }
 
         if (chat.blocked && payload is! DeletePayload && payload is! WipePayload) {
@@ -743,7 +856,11 @@ class MessageService {
         } else {
           try {
             final bytes = base64Decode(avatarBase64);
-            if (bytes.length <= maxAvatarBytes && _isJpeg(bytes)) await db.setAvatar(chat.peerId, bytes, now);
+            if (bytes.length <= maxAvatarBytes &&
+                _isJpeg(bytes) &&
+                jpegWithinLimits(bytes, maxSide: maxAvatarSide, maxPixels: maxAvatarSide * maxAvatarSide)) {
+              await db.setAvatar(chat.peerId, bytes, now);
+            }
           } on FormatException {
             // Ignore a malformed picture.
           }
@@ -775,13 +892,27 @@ class MessageService {
         return const IncomingOutcome.skipped();
 
       case WipePayload(:final before):
-        // Silent: the conversation disappears exactly as on the sender's phone.
-        await db.deleteAllMessagesOf(chat.peerId);
-        await db.deletePartsOfChat(chat.peerId);
-        await (db.delete(db.pendingDeletes)..where((p) => p.chatId.equals(chat.peerId))).go();
-        await db.dropOutboxFor(chat.peerId, const ['message', 'delete']);
+        // Silent: the conversation disappears exactly as on the sender's
+        // phone. Only what was sent up to the wipe (plus a margin for clock
+        // differences) goes, so a wipe delayed on the way cannot destroy
+        // newer messages (audit L1).
+        final cutoff = before + _wipeClockMargin.inMilliseconds;
+        final doomed = await (db.select(db.messages)
+              ..where((m) => m.chatId.equals(chat.peerId) & m.sentAt.isSmallerOrEqualValue(cutoff)))
+            .get();
+        final ids = doomed.map((m) => m.id).toList();
+        for (final chunk in _chunks(ids)) {
+          await (db.delete(db.outbox)..where((o) => o.messageId.isIn(chunk))).go();
+          await (db.delete(db.pendingDeletes)..where((p) => p.messageId.isIn(chunk))).go();
+        }
+        await db.deleteMessagesByIds(ids);
+        await (db.delete(db.mediaParts)
+              ..where((p) => p.chatId.equals(chat.peerId) & p.sentAt.isSmallerOrEqualValue(cutoff)))
+            .go();
+        await db.dropOutboxFor(chat.peerId, const ['delete']);
         final previous = chat.wipedBefore ?? 0;
         await _updateChat(chat.peerId, ChatsCompanion(wipedBefore: Value(max(previous, before))));
+        await db.write(walCheckpointFlag, '1');
         return const IncomingOutcome.skipped();
 
       case TimerPayload(:final seconds, :final changedAt):
@@ -863,7 +994,11 @@ class MessageService {
       jpeg.setRange(offset, offset + r.data.length, r.data);
       offset += r.data.length;
     }
-    if (!consistent || !_isJpeg(jpeg) || sha256.convert(jpeg).hex() != first.sha256) {
+    if (!consistent ||
+        !_isJpeg(jpeg) ||
+        sha256.convert(jpeg).hex() != first.sha256 ||
+        // Refuses "decode bombs": the real frame size must be sane (audit M10).
+        !jpegWithinLimits(jpeg)) {
       await dropParts();
       return const IncomingOutcome.skipped();
     }

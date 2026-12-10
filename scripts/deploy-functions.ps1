@@ -54,6 +54,7 @@ $ref = $Matches[1]
 if (-not $env:SUPABASE_ACCESS_TOKEN) {
     $secure = Read-Host 'Supabase access token (supabase.com > Account > Access Tokens)' -AsSecureString
     $env:SUPABASE_ACCESS_TOKEN = [System.Net.NetworkCredential]::new('', $secure).Password
+    $tokenSetHere = $true
 }
 if (-not $env:SUPABASE_ACCESS_TOKEN.StartsWith('sbp_')) { Write-Warning 'Access tokens normally start with sbp_.' }
 
@@ -85,6 +86,8 @@ try {
     }
 } finally {
     Pop-Location
+    # Do not leave the token in this PowerShell window for later commands.
+    if ($tokenSetHere) { Remove-Item Env:SUPABASE_ACCESS_TOKEN -ErrorAction SilentlyContinue }
 }
 
 Write-Host 'Done. Functions: push, delete-account.'

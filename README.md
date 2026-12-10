@@ -156,9 +156,9 @@ Keep the project outside OneDrive (sync corrupts Gradle/Cargo outputs).
 1. Create a project at supabase.com (no card needed).
 2. **Schema:** in the SQL Editor (New query) paste the whole of
    **`supabase/bvm_all_in_one.sql`** and press Run. That one file contains the
-   six migrations below, in order; it is safe to run again, so it also
+   seven migrations below, in order; it is safe to run again, so it also
    upgrades an existing project. (After changing a migration, regenerate it
-   with `scripts\combine-migrations.ps1`.) Or run the six files one by one,
+   with `scripts\combine-migrations.ps1`.) Or run the seven files one by one,
    in this order (each: paste > Run):
    1. `supabase/migrations/20261031000000_bvm_init.sql`: tables with RLS, RPCs,
       Realtime publication, 5-minute TTL job, phone-encryption key in Vault.
@@ -174,6 +174,11 @@ Keep the project outside OneDrive (sync corrupts Gradle/Cargo outputs).
    6. `supabase/migrations/20261122000000_bvm_v6_signup_limits.sql`: sign-up
       caps (per hour, per day, total accounts), removal of unfinished
       sign-ups after 24 hours, limits on the remaining lookups.
+   7. `supabase/migrations/20261201000000_bvm_v7_security.sql`: security
+      hardening after the audit: storage caps for every envelope type, byte
+      budgets, a global cap on waiting data, sliding-window rate limits,
+      spam reports restrict instead of suspend, sign-up caps that count only
+      confirmed users, Realtime inserts only (see SECURITY.md).
 
    A project that already ran the earlier files only needs the newer ones. All
    are safe to run again. With the CLI instead: `npx supabase link --project-ref <ref>`
@@ -188,7 +193,9 @@ Keep the project outside OneDrive (sync corrupts Gradle/Cargo outputs).
    ```sql
    select private.block_email('someone@example.com');  -- ban one address
    select private.block_email_domain('spam.example');  -- ban a domain
-   update public.users set suspended_at = null where username = 'name';  -- lift a suspension
+   select * from private.restricted_accounts;             -- accounts restricted by spam reports
+   select private.suspend_user('name');                    -- suspend and ban the e-mail
+   select private.unsuspend_user('name');                  -- lift it, clear reports and the ban
 
    -- Phone number of one user (stored encrypted; decrypt only for abuse
    -- reports or legal requests, and look up one person, not everyone):
@@ -342,7 +349,7 @@ yet; their server side is covered by `rls_v2_test.sql`.
    `20261116000000_bvm_v3_account_backup.sql`,
    `20261118000000_bvm_v4_rate_limits.sql`,
    `20261119000000_bvm_v5_inbox_quota.sql`,
-   `20261122000000_bvm_v6_signup_limits.sql`
+   `20261122000000_bvm_v6_signup_limits.sql`, `20261201000000_bvm_v7_security.sql`
    (or simply run `supabase/bvm_all_in_one.sql` again).
 3. Redeploy the Edge Functions (`scripts\deploy-functions.ps1`, add
    `-ServiceAccount <json>` only to replace the Firebase key).

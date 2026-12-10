@@ -42,6 +42,11 @@ class EmailBlockedException implements Exception {
   const EmailBlockedException();
 }
 
+/// Spam reports restricted this account: it cannot start new chats (BVM07).
+class AccountRestrictedException implements Exception {
+  const AccountRestrictedException();
+}
+
 /// The account made too many calls of one kind (server rate limit, BVM05).
 class RateLimitedException implements Exception {
   const RateLimitedException();
@@ -97,6 +102,8 @@ class SupabaseBackend implements RelayApi, DirectoryApi {
           throw const UsernameChangeTooSoonException();
         case 'BVM05':
           throw const RateLimitedException();
+        case 'BVM07':
+          throw const AccountRestrictedException();
       }
       rethrow;
     }

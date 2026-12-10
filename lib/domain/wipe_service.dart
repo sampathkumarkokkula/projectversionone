@@ -91,34 +91,66 @@ class WipeService {
     return replaced;
   }
 
-  Future<int> duressWipe() => _wipeAndCheckpoint(relayToPeers: true);
-
-  Future<int> wipeBeforePasswordReset() => _wipeAndCheckpoint(relayToPeers: false);
-
-  Future<int> _wipeAndCheckpoint({required bool relayToPeers}) async {
-    final count = await _wipeSelectedChats(relayToPeers: relayToPeers);
-    try {
-      // Make sure deleted pages are not left behind in the write-ahead log.
-      await db.customStatement('PRAGMA wal_checkpoint(TRUNCATE)');
-    } on Object {
-      logDebug('wipe: checkpoint skipped');
-    }
+  /// Full wipe (hide, relay, delete, checkpoint), used where timing does not
+  /// matter (restore with an old backup format, tests).
+  Future<int> duressWipe() async {
+    final count = await duressHide();
+    await purgeHidden();
     return count;
   }
 
-  Future<int> _wipeSelectedChats({required bool relayToPeers}) => db.transaction(() async {
+  /// The part of a secondary-password unlock that must finish before the
+  /// chat list shows: one small transaction, whatever the size of the chat
+  /// (audit M8). The selected chats look empty at once (messages up to now
+  /// are hidden, see [Chats.clearedAt]), their unsent envelopes are dropped
+  /// and wipe commands are queued for the peers. [purgeHidden] then deletes
+  /// the hidden rows in the background.
+  Future<int> duressHide() => _hideSelectedChats(relayToPeers: true);
+
+  Future<int> wipeBeforePasswordReset() async {
+    final count = await _hideSelectedChats(relayToPeers: false);
+    await purgeHidden();
+    return count;
+  }
+
+  /// Deletes what [duressHide] hid and leaves no pages behind in the
+  /// write-ahead log. Cheap when there is nothing to do; also run at start-up
+  /// in case the app was closed half-way.
+  Future<int> purgeHidden() async {
+    final deleted = await db.purgeClearedMessages();
+    if (deleted > 0 || await db.read(walCheckpointKey) != null) await checkpoint();
+    return deleted;
+  }
+
+  /// KeyValues flag: deletions happened that should not linger in the WAL.
+  static const walCheckpointKey = 'wal.checkpoint';
+
+  Future<void> checkpoint() async {
+    try {
+      await db.customStatement('PRAGMA wal_checkpoint(TRUNCATE)');
+      await db.remove(walCheckpointKey);
+    } on Object {
+      logDebug('wipe: checkpoint skipped');
+    }
+  }
+
+  /// Every install has a decoy selection entry, so its presence says nothing
+  /// about whether a secondary-password session ever ran (audit L12).
+  Future<void> ensureDecoySelection() async {
+    if (await db.read(_decoyKey) == null) await db.write(_decoyKey, '[]');
+  }
+
+  Future<int> _hideSelectedChats({required bool relayToPeers}) => db.transaction(() async {
         final now = clock.nowMs();
         final chats = await db.chatsErasedWithSecondary();
         for (final chat in chats) {
-          // Photos are deleted with their messages; half-received ones too.
-          await db.deleteAllMessagesOf(chat.peerId);
-          await db.deletePartsOfChat(chat.peerId);
           await (db.delete(db.pendingDeletes)..where((p) => p.chatId.equals(chat.peerId))).go();
           // Unsent messages of this chat must not leave the device any more.
           await db.dropOutboxFor(chat.peerId, const ['message', 'delete']);
           final previous = chat.wipedBefore ?? 0;
-          await (db.update(db.chats)..where((c) => c.peerId.equals(chat.peerId)))
-              .write(ChatsCompanion(wipedBefore: Value(max(now, previous))));
+          await (db.update(db.chats)..where((c) => c.peerId.equals(chat.peerId))).write(
+                ChatsCompanion(wipedBefore: Value(max(now, previous)), clearedAt: Value(now)),
+              );
           if (relayToPeers) {
             try {
               await outbound.enqueue(chat.peerId, WipePayload(before: now));
@@ -127,6 +159,7 @@ class WipeService {
             }
           }
         }
+        if (chats.isNotEmpty) await db.write(walCheckpointKey, '1');
         return chats.length;
       });
 

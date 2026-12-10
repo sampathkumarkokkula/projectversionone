@@ -133,7 +133,7 @@ function Convert-Inline([string] $text) {
     $s = [regex]::Replace($s, '\*\*(.+?)\*\*', '<strong>$1</strong>')
     $s = [regex]::Replace($s, '`([^`]+)`', '<code>$1</code>')
     $s = [regex]::Replace($s, '\[([^\]]+)\]\(((?:https?://|mailto:)[^)\s]+)\)', '<a href="$2">$1</a>')
-    $s = [regex]::Replace($s, '(?<![\w.:/>"-])([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})', '<a href="mailto:$1">$1</a>')
+    $s = [regex]::Replace($s, '(?<![\w.:/>"=?&-])([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})', '<a href="mailto:$1">$1</a>')
     return $s
 }
 function Get-Cells([string] $line) {
@@ -203,7 +203,7 @@ if ($release) {
     $download = "<a class=`"btn`" href=`"https://github.com/$Repo/releases/latest/download/bvm.apk`">&#11015; Download for Android</a>"
     $meta = ('Version {0} &middot; {1:N0} MB &middot; Android 8.0 or newer' -f (Html $release.Version), $release.SizeMB)
     $checksum = if ($release.Sha256) {
-        "<p class=`"sub`" style=`"margin-top:8px`">Optional: to check that the file is genuine, compare its SHA-256 with this value (on a PC: <code>certutil -hashfile bvm.apk SHA256</code>).</p>`n<div class=`"hash`" style=`"max-width:680px;margin:0 auto`">$(Html $release.Sha256)</div>"
+        "<p class=`"sub tight`">Optional: to check that the file is genuine, compare its SHA-256 with this value (on a PC: <code>certutil -hashfile bvm.apk SHA256</code>).</p>`n<div class=`"hash`">$(Html $release.Sha256)</div>"
     } else { '' }
 } else {
     $download = '<span class="btn disabled">Coming soon</span>'
@@ -213,7 +213,7 @@ if ($release) {
 $supportButton = if ($donation) {
     "<a class=`"btn`" href=`"$(Html $donation)`" rel=`"noopener`">&#9749; Buy me a coffee</a>"
 } else {
-    '<p style="margin:0"><strong>Donations open soon.</strong> Telling a friend about BVM helps too.</p>'
+    '<p class="soon"><strong>Donations open soon.</strong> Telling a friend about BVM helps too.</p>'
 }
 $support = @"
 <section id="support">

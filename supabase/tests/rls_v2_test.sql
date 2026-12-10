@@ -105,14 +105,15 @@ begin
 end $$;
 reset role;
 
--- Spam: 5 reports from accounts older than a day suspend the account.
-update public.users set created_at = now() - interval '2 days';
+-- Spam: 5 reports from established accounts restrict the account (v7); the
+-- operator suspends it.
+update public.users set created_at = now() - interval '5 days';
 insert into auth.users (id, email)
 select ('00000000-0000-0000-0000-0000000001' || lpad(g::text, 2, '0'))::uuid, 'r' || g || '@example.org'
   from generate_series(1, 5) g;
 insert into public.users (id, username, identity_key, signing_key, created_at)
 select ('00000000-0000-0000-0000-0000000001' || lpad(g::text, 2, '0'))::uuid, 'reporter' || g,
-       repeat(chr(70 + g), 43), repeat(chr(70 + g), 43), now() - interval '2 days'
+       repeat(chr(70 + g), 43), repeat(chr(70 + g), 43), now() - interval '5 days'
   from generate_series(1, 5) g;
 do $$
 declare g int;
@@ -123,10 +124,17 @@ begin
     perform public.report_spam(repeat(chr(70 + g), 43), '00000000-0000-0000-0000-0000000000d2');
     execute 'reset role';
   end loop;
-  if (select suspended_at from public.users where id = '00000000-0000-0000-0000-0000000000d2') is null then
-    raise exception 'five reports did not suspend the account';
+  if (select restricted_at from public.users where id = '00000000-0000-0000-0000-0000000000d2') is null then
+    raise exception 'five reports did not restrict the account';
   end if;
-  if not private.is_email_blocked('eve@example.org') then
+  if (select suspended_at from public.users where id = '00000000-0000-0000-0000-0000000000d2') is not null then
+    raise exception 'reports alone suspended the account';
+  end if;
+  if private.is_email_blocked('eve@example.org') then
+    raise exception 'reports alone banned the e-mail';
+  end if;
+  perform private.suspend_user('eve');
+  if not private.is_email_blocked('eve+other@example.org') then
     raise exception 'the suspended account''s e-mail was not blocklisted';
   end if;
 end $$;

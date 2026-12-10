@@ -28,6 +28,9 @@ class Outbound {
     String? messageId,
     int? expiresAtMs,
   }) async {
+    // Nothing is ever encrypted for this account itself or its notes chat,
+    // whatever the database says about that row (audit H4).
+    if (peerId == await db.read(selfIdKey)) return null;
     if ((await db.chatById(peerId))?.isSavedMessages ?? false) return null;
     final wire = await crypto.encrypt(peerId, payload.encode());
     final id = ids.newId();

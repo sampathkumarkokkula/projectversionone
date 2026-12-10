@@ -18,7 +18,12 @@ class PhotoViewer extends StatelessWidget {
       body: Center(
         child: InteractiveViewer(
           maxScale: 5,
-          child: Image.memory(bytes, fit: BoxFit.contain),
+          // Decoded at most 2048 px wide/high, whatever the file declares
+          // (audit M10: no memory blow-up from a crafted picture).
+          child: Image(
+            image: ResizeImage(MemoryImage(bytes), width: 2048, height: 2048, policy: ResizeImagePolicy.fit),
+            fit: BoxFit.contain,
+          ),
         ),
       ),
     );

@@ -58,6 +58,8 @@ try {
     Invoke-Psql 'bvm' @('-f', (Join-Path $PSScriptRoot 'rls_test.sql'))
     Write-Host '==> v2 checks'
     Invoke-Psql 'bvm' @('-f', (Join-Path $PSScriptRoot 'rls_v2_test.sql'))
+    Write-Host '==> v7 checks'
+    Invoke-Psql 'bvm' @('-f', (Join-Path $PSScriptRoot 'rls_v7_test.sql'))
 } catch {
     $failed = $_.Exception.Message
 } finally {

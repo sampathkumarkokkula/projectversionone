@@ -8,6 +8,7 @@ import '../data/crypto/argon2_hasher.dart';
 import '../data/crypto/olm_crypto.dart';
 import '../data/local/app_database.dart';
 import '../data/local/device_key_store.dart';
+import '../data/platform/uptime_clock.dart';
 import '../data/push/notifications.dart';
 import '../data/push/push_service.dart';
 import '../data/remote/supabase_backend.dart';
@@ -57,7 +58,13 @@ class AppServices {
     final outbound = Outbound(db: db, crypto: crypto, clock: clock, ids: ids);
     final messages = MessageService(db: db, crypto: crypto, outbound: outbound, clock: clock, ids: ids);
     final backup = BackupService(db: db, backend: backend, messages: messages);
-    final lock = LockService(settings: db, hasher: const Argon2idHasher(), clock: clock, slotKeys: backup);
+    final lock = LockService(
+      settings: db,
+      hasher: const Argon2idHasher(),
+      clock: clock,
+      slotKeys: backup,
+      uptime: const PlatformUptimeClock(),
+    );
     backup.lock = lock;
     final sessions = SessionEstablisher(db: db, directory: backend, crypto: crypto, messages: messages);
     final wipe = WipeService(db: db, outbound: outbound, clock: clock);

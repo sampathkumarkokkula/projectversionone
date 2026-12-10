@@ -20,7 +20,7 @@ marked **(you)** need a decision or an account only you have.
 ## 2. Supabase
 
 - [ ] Database set up: `supabase/bvm_all_in_one.sql` run in the SQL Editor
-  (contains all six migrations).
+  (contains all seven migrations).
 - [ ] Edge Functions deployed (`scripts\deploy-functions.ps1`); delete the
   personal access token afterwards (Account > Access Tokens).
 - [ ] **Custom SMTP** configured. The built-in sender delivers only to team
@@ -28,8 +28,9 @@ marked **(you)** need a decision or an account only you have.
 - [ ] **Sign-up hook (required against sign-up spam):** Authentication >
   Hooks > *Before User Created* > Postgres > `public.bvm_before_user_created`.
   It refuses banned and throw-away e-mail domains and enforces the sign-up
-  caps from the v6 migration (30 per hour, 150 per day, 1000 accounts in
-  total), so spam sign-ups get no e-mail at all. Raise a cap later with e.g.
+  caps (30 confirmed accounts per hour, 150 per day, 1000 in total; since v7
+  only confirmed accounts count, so code requests cannot close sign-ups), so
+  spam sign-ups get no e-mail at all. Raise a cap later with e.g.
   `update private.settings set value = 2000 where key = 'max_accounts';`
 - [ ] **Authentication > Rate Limits** (per-e-mail and per-IP limits that
   stop code-e-mail spam and code guessing):
@@ -45,12 +46,36 @@ marked **(you)** need a decision or an account only you have.
   Mobile networks put many phones behind one IP address, so don't go much
   lower than 15.
 - [ ] **Authentication > Sign In / Providers > Email**: OTP expiry 600
-  seconds; minimum interval between e-mails to the same address 60 seconds
-  (default). Leave every other provider (phone, Google, anonymous, ...)
-  disabled.
+  seconds; **OTP length 8** (or more; 6 digits is easier to guess); minimum
+  interval between e-mails to the same address 60 seconds (default). Leave
+  every other provider (phone, Google, anonymous, ...) disabled. The e-mail
+  template must show the whole `{{ .Token }}`; the app accepts 6-10 digits.
 - [ ] The app adds its own limits: a new code at most every 60 seconds and 5
   per hour from one phone, and 5 wrong codes before a new code is needed.
-  Unfinished sign-ups are deleted after 24 hours.
+  Unconfirmed sign-ups are deleted after 1 hour, confirmed ones without a BVM
+  account after 24 hours.
+- [ ] **Server limits (v7).** All in `private.settings`, changeable at any
+  time without an app update:
+
+  | Key | Default | What it limits |
+  |---|---|---|
+  | `relay_max_mb` | 250 | All undelivered data together; above it new messages wait on the senders' phones |
+  | `inbox_mb` / `inbox_pair_mb` | 10 / 3 | Waiting for one person / from one sender to one person |
+  | `send_mb_per_hour` / `send_mb_per_day` | 25 / 100 | Data one account can send |
+  | `signups_per_hour` / `signups_per_day` | 30 / 150 | Confirmed new accounts |
+  | `unconfirmed_signups_per_hour` | 300 | Code requests for new addresses (protects your SMTP quota) |
+  | `max_accounts` | 1000 | Total accounts |
+  | `report_threshold` / `reporter_min_age_days` | 5 / 3 | Spam reports that restrict an account |
+  | `claims_per_target_hour` | 100 | One-time keys handed out per person per hour |
+  | `pushes_per_pair_hour` | 60 | Wake-up pushes from one sender to one person |
+
+  Fixed in code: 3000 envelopes and 200 lookups per hour per account, 7200
+  fetches per hour, 10 device takeovers per day, 200 blocks per day, 20 spam
+  reports per day, 60 backup uploads and 10 backup reads per hour.
+- [ ] **Spam review.** Reports only restrict an account. Look at
+  `select * from private.restricted_accounts;` now and then, and decide with
+  `select private.suspend_user('name');` (also bans the e-mail) or
+  `select private.unsuspend_user('name');`.
 - [ ] **Pausing.** Free projects with too little database activity in 7 days
   are paused, which takes BVM offline until you press *Resume project*. Either
   set up the keep-alive job (add the repository secrets `SUPABASE_URL` and

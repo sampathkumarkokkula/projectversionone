@@ -50,12 +50,16 @@ $keytool = Join-Path $env:JAVA_HOME 'bin\keytool.exe'
 # judge success by the exit code.
 $previous = $ErrorActionPreference
 $ErrorActionPreference = 'Continue'
+# The password goes through an environment variable, not the command line,
+# so other processes cannot read it from the process list.
+$env:BVM_KEYSTORE_PASSWORD = $password
 & $keytool -genkeypair `
     -keystore $keystore -storetype PKCS12 `
     -alias $Alias -keyalg RSA -keysize 4096 -validity 10000 `
-    -storepass $password -keypass $password `
+    -storepass:env BVM_KEYSTORE_PASSWORD -keypass:env BVM_KEYSTORE_PASSWORD `
     -dname $DistinguishedName 2>&1 | Out-Null
 $exit = $LASTEXITCODE
+Remove-Item Env:BVM_KEYSTORE_PASSWORD -ErrorAction SilentlyContinue
 $ErrorActionPreference = $previous
 if ($exit -ne 0 -or -not (Test-Path $keystore)) { throw "keytool failed (exit code $exit)" }
 

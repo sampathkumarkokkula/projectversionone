@@ -63,7 +63,11 @@ class SlotKey {
 /// Argon2id implementation of package:hashlib; no primitives are built here.
 abstract final class BackupCipher {
   static const BackupKdfParams params = BackupKdfParams();
-  static final List<int> _aad = utf8.encode('bvm-account-backup-v1');
+  static final List<int> _aadV1 = utf8.encode('bvm-account-backup-v1');
+
+  /// Version 2 binds each copy to the account, so a copy of another account
+  /// cannot be served in its place.
+  static List<int> _aadV2(String userId) => utf8.encode('bvm-account-backup-v2|$userId');
   static const int _padBlock = 8192;
 
   static Future<Uint8List> deriveKey(String password, Uint8List salt, BackupKdfParams p) {
@@ -101,16 +105,16 @@ abstract final class BackupCipher {
     return utf8.decode(padded.sublist(4, 4 + length));
   }
 
-  static Future<String> encrypt(String content, SlotKey key) async {
+  static Future<String> encrypt(String content, SlotKey key, {required String userId}) async {
     final algorithm = AesGcm.with256bits();
     final box = await algorithm.encrypt(
       _pad(content),
       secretKey: SecretKey(key.key),
       nonce: algorithm.newNonce(),
-      aad: _aad,
+      aad: _aadV2(userId),
     );
     return jsonEncode({
-      'v': 1,
+      'v': 2,
       's': base64Encode(key.salt),
       'kdf': params.toJson(),
       'n': base64Encode(box.nonce),
@@ -120,14 +124,15 @@ abstract final class BackupCipher {
   }
 
   /// The header of a copy, or null when it is not a BVM backup copy.
-  static ({Uint8List salt, BackupKdfParams params, Uint8List nonce, Uint8List cipher, Uint8List mac})? _parse(
-      String copy) {
+  static ({int version, Uint8List salt, BackupKdfParams params, Uint8List nonce, Uint8List cipher, Uint8List mac})?
+      _parse(String copy) {
     try {
       final j = jsonDecode(copy);
-      if (j is! Map<String, dynamic> || j['v'] != 1) return null;
+      if (j is! Map<String, dynamic> || (j['v'] != 1 && j['v'] != 2)) return null;
       final p = BackupKdfParams.fromJson(j['kdf'] as Map<String, dynamic>);
       if (p == null) return null;
       return (
+        version: j['v'] as int,
         salt: base64Decode(j['s'] as String),
         params: p,
         nonce: base64Decode(j['n'] as String),
@@ -142,7 +147,8 @@ abstract final class BackupCipher {
   /// Tries [password] on every copy (always deriving a key for each, so the
   /// time does not depend on which copy matches). Returns the content and the
   /// key of the copy that opened, or null.
-  static Future<({String content, SlotKey key})?> open(List<String> copies, String password) async {
+  static Future<({String content, SlotKey key})?> open(List<String> copies, String password,
+      {required String userId}) async {
     ({String content, SlotKey key})? result;
     for (final copy in copies) {
       final h = _parse(copy);
@@ -153,7 +159,7 @@ abstract final class BackupCipher {
         final clear = await AesGcm.with256bits().decrypt(
           SecretBox(h.cipher, nonce: h.nonce, mac: Mac(h.mac)),
           secretKey: SecretKey(key),
-          aad: _aad,
+          aad: h.version == 1 ? _aadV1 : _aadV2(userId),
         );
         final content = _unpad(clear);
         if (content != null) result = (content: content, key: SlotKey(salt: h.salt, key: key));

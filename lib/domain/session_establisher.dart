@@ -54,16 +54,33 @@ class SessionEstablisher {
 
   /// Makes sure a session with [peerId] exists. With [force] a fresh session
   /// is set up even if one exists (repair after undecryptable messages).
-  Future<void> ensure(String peerId, {bool force = false}) async {
+  ///
+  /// With [keepPinned] (automatic repair after an undecryptable message) a
+  /// directory answer with keys other than the pinned ones is not used:
+  /// otherwise anyone able to inject a garbage envelope could make the app
+  /// re-key to keys of their choosing (audit M1). A peer that really has new
+  /// keys sets up the new session from their side. Returns false when
+  /// nothing was set up for that reason.
+  Future<bool> ensure(String peerId, {bool force = false, bool keepPinned = false}) async {
     // Saved Messages is local only: there is nobody to set up a session with.
-    if ((await db.chatById(peerId))?.isSavedMessages ?? false) return;
-    if (!force && await crypto.hasSession(peerId)) return;
+    if (peerId == await messages.selfId()) return true;
+    final existing = await db.chatById(peerId);
+    if (existing?.isSavedMessages ?? false) return true;
+    if (!force && await crypto.hasSession(peerId)) return true;
     final peer = await directory.getUser(peerId);
     if (peer == null) throw const PeerGoneException();
+    if (peer.userId != peerId) throw const PeerUnavailableException();
+    if (keepPinned &&
+        existing != null &&
+        (peer.identityKey != existing.peerIdentityKey || peer.signingKey != existing.peerSigningKey)) {
+      return false;
+    }
     await _establish(peer);
+    return true;
   }
 
   Future<void> _establish(PeerKeys peer) async {
+    if (peer.userId == await messages.selfId()) throw const SelfChatException();
     final key = await directory.claimOneTimeKey(peer.userId);
     if (key == null) throw const PeerUnavailableException();
     await db.transaction(() async {

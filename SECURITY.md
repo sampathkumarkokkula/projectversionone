@@ -170,17 +170,23 @@ Settings never reveal whether a secondary password exists. Inside a session
 that was unlocked with the secondary password, the settings act on what the
 person holding the phone believes are "the" passwords:
 
-* "Change password" changes the secondary password (the main one keeps working).
-* "Secondary password" changes (or, if left empty, replaces with a random
-  value) the **main** password. The owner then recovers with "Forgot password".
+* "Change password" changes the password that unlocked the session (the main
+  one keeps working).
+* "Secondary password" sets a **third** verifier slot (`lock.tertiary`) that
+  also unlocks in duress mode. A duress session can never write, test or
+  reveal the main password (audit H1, v1.0 hardening). Both kinds of session
+  run the same checks, give the same error messages and compute the same
+  number of Argon2id hashes (all three slots every time).
 * "Chats erased by secondary password" shows and edits a separate decoy
-  selection (initially empty) that has no effect, so the real selection is
-  never visible in such a session.
+  selection (always present, initially empty) that has no effect, so the
+  real selection is never visible in such a session.
+* The unlock waits only for a small transaction that hides the selected
+  chat (`chats.cleared_at`), drops its unsent envelopes and queues the wipe
+  commands; the rows are deleted right after. The unlock time therefore does
+  not depend on the size of the protected chat (audit M8).
 
-The real selection is stored in the local encrypted database and in the
-encrypted account backup. Someone who knows the secondary password and holds
-a copy of the server database could decrypt that backup copy and see which
-contacts were selected (not their messages).
+The real selection is stored in the local encrypted database and only in the
+**main** copy of the encrypted account backup (see below).
 
 ### Forgot password
 
@@ -219,8 +225,25 @@ the phone uploads an encrypted backup to `private.account_backups` (RPCs
   copy uses a random key.
 * **Trade-off:** whoever holds the database (the operator, or an attacker who
   breaches it) can try to guess the app password offline against the backup,
-  at the Argon2id cost per guess. A strong password matters more than before.
+  at the Argon2id cost per guess. A strong password matters more than before
+  (minimum 10 characters since v1.0).
   "Start fresh" ignores the backup and replaces it with the new one.
+* **Format 2 (v1.0 hardening, audits H2, M2, M7, M9):** the two copies no
+  longer hold the same content. The main copy holds the main and secondary
+  verifiers and keys and the real erase selection. The secondary copy is
+  written as if the secondary password were the main one: the secondary and
+  tertiary verifiers and keys and the decoy selection, nothing about the main
+  password. Opening either copy gives the same structure, so a coercer with
+  the secondary password cannot tell which copy they opened, cannot see the
+  protected chat and gets no main-password verifier to attack. Restoring
+  either copy makes the typed password the main one on the new phone (so a
+  restore with the secondary password no longer erases the peers' copies;
+  backups in the old format still do). Each copy is bound to the account id
+  (AES-GCM associated data), carries a counter and its creation time, and the
+  restore leaves "restored from a backup made on <date>" in Saved Messages,
+  so an older backup served by the server is noticed. Contacts' pinned
+  signing keys are in the backup; a contact whose directory key differs at
+  restore gets a key-change notice and sending pauses until confirmed.
 
 ## 4. Auto-delete timers
 
@@ -256,7 +279,8 @@ the phone uploads an encrypted backup to `private.account_backups` (RPCs
 * Release builds: Dart obfuscation, R8 shrinking, `android.util.Log` calls
   stripped, `debugPrint`/`print` silenced, TLS only.
 * Server: Row Level Security on every table, SECURITY DEFINER RPCs with an
-  empty `search_path`, nothing executable by `anon`, phone numbers encrypted
+  empty `search_path`, nothing executable by `anon` except the token-protected
+  `inbox_pending` check, phone numbers encrypted
   with pgcrypto using a key held in Supabase Vault, relay rows clamped to a
   30-day TTL and purged by pg_cron.
 
@@ -283,24 +307,57 @@ the phone uploads an encrypted backup to `private.account_backups` (RPCs
   not messages.
 * Display names are chosen freely and are not unique. The UI always shows the
   username next to a display name; the safety number is the real check.
-* Rate limits (v4 migration) are per account: 200 username lookups, 200
+* Rate limits use a sliding window since v7 (no double bursts at window
+  edges) and also cover fetching, acknowledging, key uploads, push and inbox
+  tokens, blocking, device takeover (10 per day) and account creation. Each
+  target hands out at most 100 one-time keys per hour; after that only the
+  fallback key. Rate limits (v4 migration) are per account: 200 username lookups, 200
   one-time-key claims (20 per target), 3000 relay envelopes and 60 backup
   uploads per hour, 20 spam reports per day; over a limit the call fails with
   SQLSTATE BVM05. Someone with many accounts gets proportionally more, bounded
   by the Auth sign-up and OTP limits. Draining a user's one-time keys remains
   possible slowly; the fallback key keeps sessions possible.
-* Inbox quota (v5 migration): at most 10 MB of undelivered messages per
+* Storage caps (v7): every envelope type has a size limit (messages and
+  receipts 64 KB, deletes 16 KB, timer changes 4 KB) and counts in the inbox
+  quota; each sender has a byte budget (25 MB per hour, 100 MB per day); when
+  all waiting data together exceeds 250 MB the server refuses new messages
+  (wipe and delete commands still pass); inboxes of phones that never fetched
+  are purged after a day. All values are in `private.settings`.
+* Inbox quota (v5 migration): at most 10 MB of undelivered data per
   recipient and 3 MB per sender. Over it, senders keep messages in their own
   outbox and retry. Four or more accounts could fill someone's inbox and delay
   other senders until the recipient opens the app (which empties it) or the
   data expires; blocking the senders removes their queued data at once.
-* Spam suspension can be abused by 5 coordinated accounts (each older than a
-  day). The operator can lift a suspension (README section 2). A changed
-  username becomes free immediately, so someone else can register it; existing
-  chats are tied to the user id and are not affected.
+* Spam reports (v7): five reports from accounts older than 3 days only
+  *restrict* an account (not findable, cannot start new chats; existing chats
+  keep working). Suspension and the e-mail ban are operator decisions
+  (`private.suspend_user`, `private.unsuspend_user`, review list
+  `private.restricted_accounts`). A freed username is held for 30 days.
 * Image decoding (Flutter/Skia for display, package:image for re-encoding)
   processes pictures from other people; a decoder bug could be exploitable.
-  Only JPEGs are accepted from peers.
+  Only JPEGs are accepted from peers, their real frame size is read from the
+  header and refused above 4096 px / 16 MP (profile pictures 1024 px), and the
+  viewers decode at most 2048 px.
+* The "device key" check on the server uses the phone's public identity key.
+  It stops a replaced phone from fetching or sending, but it is not a secret:
+  a stolen login session can act as the account. Taking over the account on a
+  new phone signs all other sessions out.
+* Key changes (TOFU): the server could still hand out its own keys for a
+  contact. Since v1.0 the app decrypts with the pinned key first, never
+  re-keys automatically after a decryption failure, shows a notice for every
+  change and sends nothing to that contact until the user taps OK. Comparing
+  the safety number is the real check.
+* Replays: a pre-key message that recreates an Olm session already seen is
+  refused (the fallback key can be reused by design), and the fallback key is
+  rotated weekly.
+* A coercer who sets a "secondary password" in a duress session gets a
+  password that unlocks in duress mode on this phone, but it does not open
+  any backup copy (there are two copies, not three). Trying it on a new phone
+  would fail.
+* Local data is encrypted with a key in the Android Keystore, not with the app
+  password, so the background timer sweep can run while BVM is locked. A
+  forensic tool that can read the Keystore of a phone unlocked since boot can
+  read the database.
 * Copy text puts message text on the system clipboard, where other apps and
   keyboards may read it.
 * If the Keystore entry is lost, the database cannot be decrypted and the app

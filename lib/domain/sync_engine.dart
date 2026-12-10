@@ -78,6 +78,8 @@ class SyncEngine {
       logDebug('sync: receive step failed (${e.runtimeType})');
     }
     if (received > 0) onNewMessages?.call(received);
+    // A peer's wipe deleted rows: do not leave them in the write-ahead log.
+    if (await db.read(MessageService.walCheckpointFlag) != null) await wipe.checkpoint();
     try {
       await _refreshDirectory();
       await messages.shareProfile();
@@ -164,8 +166,9 @@ class SyncEngine {
   Future<void> _repairSessions() async {
     for (final peerId in await messages.peersNeedingRepair()) {
       try {
-        await sessions.ensure(peerId, force: true);
-        await messages.sendHello(peerId);
+        if (await sessions.ensure(peerId, force: true, keepPinned: true)) {
+          await messages.sendHello(peerId);
+        }
         await messages.repairDone(peerId);
       } on PeerGoneException {
         await messages.repairDone(peerId);

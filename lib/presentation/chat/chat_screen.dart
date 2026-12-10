@@ -331,6 +331,29 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                 TextButton(onPressed: () => unblockWithConfirm(context, ref, chat), child: const Text('Unblock')),
               ],
             )
+          else if (chat != null && chat.keyChangePending)
+            MaterialBanner(
+              leading: const Icon(Icons.gpp_maybe_outlined),
+              content: Text(
+                '${chat.name}\'s security code changed. Nothing is sent until you continue. '
+                'If you did not expect this, compare the safety number in Chat info first.',
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(builder: (_) => ChatInfoScreen(chatId: chat.peerId)),
+                  ),
+                  child: const Text('Chat info'),
+                ),
+                TextButton(
+                  onPressed: () async {
+                    await ref.read(servicesProvider).messages.confirmKeyChange(chat.peerId);
+                    unawaited(ref.read(runtimeProvider).syncNow());
+                  },
+                  child: const Text('OK, continue'),
+                ),
+              ],
+            )
           else if (chat != null && !chat.accepted)
             MaterialBanner(
               content: Text(

@@ -3,13 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>BVM: private messages that stay between two phones</title>
-  <meta name="description" content="BVM is an end-to-end encrypted 1-to-1 messenger for Android. Your chat history lives only on your phones. No ads, no trackers.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>BVM: there are messages meant only for you</title>
+  <meta name="description" content="BVM is an end-to-end encrypted 1-to-1 messenger for Android. Your chat history lives only on your two phones. Notifications never contain your words. No ads, no trackers.">
   <meta name="referrer" content="no-referrer">
-  <meta property="og:title" content="BVM: private 1-to-1 messenger">
+  <meta property="og:title" content="BVM: there are messages meant only for you">
   <meta property="og:description" content="End-to-end encrypted chats that live only on your two phones. No ads, no trackers.">
   <meta property="og:image" content="feature-graphic.png">
-  <meta name="theme-color" content="#2f5d62">
+  <meta name="theme-color" content="#110a29">
   <link rel="icon" href="icon-512.png">
   <link rel="stylesheet" href="style.css">
 </head>
@@ -18,10 +19,11 @@
     <div class="wrap">
       <a class="brand" href="./"><img src="icon-512.png" alt="">BVM</a>
       <nav>
+        <a href="#why" class="hide-sm">Why BVM</a>
         <a href="#features" class="hide-sm">Features</a>
-        <a href="#install" class="hide-sm">Install</a>
         <a href="#faq" class="hide-sm">FAQ</a>
-        <a href="privacy.html">Privacy</a>
+        <a href="privacy.html" class="hide-sm">Privacy</a>
+        <a href="#install" class="cta">Get the app</a>
       </nav>
     </div>
   </header>
@@ -29,40 +31,105 @@
   <main>
     <div class="hero">
       <div class="wrap">
-        <img class="icon" src="icon-512.png" alt="BVM app icon">
-        <h1>Private messages that stay<br>between two phones.</h1>
-        <p class="lead">BVM is a 1-to-1 messenger for text and photos. Everything is end-to-end encrypted, and your chat history is stored only on your phone and theirs. Never on a server.</p>
-        {{DOWNLOAD_BUTTON}}
-        <div class="meta">{{DOWNLOAD_META}}</div>
+        <div>
+          <span class="eyebrow">Private · 1-to-1 · End-to-end encrypted</span>
+          <h1>There are messages<br><span class="glow">meant only for you.</span></h1>
+          <div class="rotator" aria-hidden="true">
+            <span>There are messages the world doesn't need to know.</span>
+            <span>No copies on servers. No words in notifications.</span>
+            <span>Your chats live on two phones. Nowhere else.</span>
+          </div>
+          {{DOWNLOAD_BUTTON}}
+          <a class="btn ghost" href="#why">Why it matters</a>
+          <div class="meta">{{DOWNLOAD_META}}</div>
+        </div>
+        <div class="phone" aria-hidden="true">
+          <div class="screen">
+            <div class="bar">Asha<small>@asha · end-to-end encrypted</small></div>
+            <div class="msgs">
+              <div class="bubble them">Did you get the results?</div>
+              <div class="bubble me">Yes. Only telling you for now 🤫</div>
+              <div class="bubble them">Safe with me. Nobody else will see this.</div>
+              <div class="bubble me">That's why we use BVM 💜</div>
+            </div>
+            <div class="notif"><b>BVM</b> · New message</div>
+          </div>
+        </div>
       </div>
     </div>
 
+    <section class="lines">
+      <div class="wrap">
+        <blockquote>"There are messages meant for you, and only you."</blockquote>
+        <blockquote>"There are messages the world doesn't need to know."</blockquote>
+      </div>
+    </section>
+
+    <section id="why">
+      <div class="wrap">
+        <h2>Did you know?</h2>
+        <p class="sub">Encryption protects a message on its way. What happens to it on the phone and on the server matters just as much.</p>
+        <div class="story">
+          <div class="dark">
+            <h3>"Deleted" messages, read anyway</h3>
+            <p>In 2026, investigators recovered incoming messages from a popular encrypted messenger on a seized phone, even after the app had been deleted. They did not break the encryption. The text was sitting in the phone's notification history, because the notifications showed what people wrote.</p>
+            <small>Source: court testimony reported by 404 Media, April 2026.</small>
+          </div>
+          <div class="light">
+            <h3>BVM notifications never say a word</h3>
+            <p>A BVM alert only ever says <strong>"BVM · New message"</strong>. Never who wrote, never what. There is nothing for a notification log to keep, and nothing shows on a locked screen.</p>
+            <p>Your chat history is not on our servers either: each message is deleted from the server the moment it reaches the other phone.</p>
+            <small>And no ads, no trackers, no contact upload. Ever.</small>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="wrap">
+        <h2>Most messengers vs. BVM</h2>
+        <p class="sub">Many apps encrypt messages but still keep a lot about you.</p>
+        <table class="compare">
+          <thead><tr><th></th><th>Many popular messengers</th><th>BVM</th></tr></thead>
+          <tbody>
+            <tr><td>Message text in notifications</td><td class="no">Often</td><td class="yes us">Never</td></tr>
+            <tr><td>Chat backups in the cloud</td><td class="no">Common</td><td class="yes us">Never</td></tr>
+            <tr><td>Uploads your address book</td><td class="no">Often</td><td class="yes us">Never</td></tr>
+            <tr><td>Online status and "last seen"</td><td class="no">Yes</td><td class="yes us">None</td></tr>
+            <tr><td>Screenshots of chats</td><td class="no">Allowed</td><td class="yes us">Blocked</td></tr>
+            <tr><td>A password that erases a chat on both phones</td><td class="no">No</td><td class="yes us">Yes</td></tr>
+            <tr><td>Ads and trackers</td><td class="no">Sometimes</td><td class="yes us">None</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
     <section id="features">
       <div class="wrap">
-        <h2>Built for privacy, not for profit from your data</h2>
-        <p class="sub">No ads, no trackers, no contact upload. The server only passes encrypted envelopes along and deletes them once they arrive.</p>
+        <h2>Built for the conversations that matter</h2>
+        <p class="sub">The server only passes sealed envelopes along. It cannot open them, and it forgets them on delivery.</p>
         <div class="grid">
-          <div class="card"><div class="emoji">🔐</div><h3>End-to-end encrypted</h3><p>Messages and photos are encrypted on your phone with the Double Ratchet protocol. Nobody in between can read them, including us.</p></div>
-          <div class="card"><div class="emoji">📱</div><h3>History only on your phones</h3><p>Chats live in an encrypted database on the two phones. The server keeps nothing once a message is delivered.</p></div>
-          <div class="card"><div class="emoji">🗝️</div><h3>Secondary password</h3><p>A second password that opens the app normally but quietly erases the chat you chose, on both phones.</p></div>
-          <div class="card"><div class="emoji">⏳</div><h3>Auto-delete timers</h3><p>Let messages disappear after a day or a week. Expired messages are removed from both phones.</p></div>
-          <div class="card"><div class="emoji">📷</div><h3>Photos without location</h3><p>Location, camera and time details are stripped from every photo before it is encrypted and sent.</p></div>
-          <div class="card"><div class="emoji">🚫</div><h3>Screenshots blocked</h3><p>Screenshots, screen recording and app previews are blocked. No online status, no "last seen".</p></div>
+          <div class="card"><div class="emoji">🔐</div><h3>End-to-end encrypted</h3><p>Messages and photos are sealed on your phone with the Double Ratchet protocol. Nobody in between can read them, including us.</p></div>
+          <div class="card"><div class="emoji">📱</div><h3>History only on your phones</h3><p>Chats live in an encrypted database on the two phones. Nothing stays on a server once delivered.</p></div>
+          <div class="card"><div class="emoji">🗝️</div><h3>Secondary password</h3><p>Forced to unlock? A second password opens BVM normally and quietly erases the chat you chose, on both phones.</p></div>
+          <div class="card"><div class="emoji">⏳</div><h3>Auto-delete timers</h3><p>Let messages disappear after a day or a week, on both phones.</p></div>
+          <div class="card"><div class="emoji">📷</div><h3>Photos without location</h3><p>Location, camera and time details are stripped from every photo before it is sealed and sent.</p></div>
+          <div class="card"><div class="emoji">🚫</div><h3>Screenshots blocked</h3><p>No screenshots, no screen recording, blank app previews. No online status, no "last seen".</p></div>
           <div class="card"><div class="emoji">🔖</div><h3>Saved Messages</h3><p>A private notes chat for yourself. What you save there never leaves your phone.</p></div>
-          <div class="card"><div class="emoji">🔔</div><h3>Silent notifications</h3><p>Alerts say only "New message": never who wrote or what, and nothing shows on a locked screen.</p></div>
+          <div class="card"><div class="emoji">🛡️</div><h3>Key change alerts</h3><p>If someone's security code changes, BVM tells you and sends nothing until you say it's fine.</p></div>
         </div>
       </div>
     </section>
 
     <section id="install">
       <div class="wrap">
-        <h2>How to install</h2>
-        <p class="sub">BVM is installed directly from this site for now. It needs Android 8.0 or newer.</p>
+        <h2>Get BVM in a minute</h2>
+        <p class="sub">Installed directly from this site for now. Android 8.0 or newer.</p>
         <ol class="steps">
-          <li><strong>Download the app</strong>Tap the download button above on your Android phone. Your browser may ask whether to keep the file: choose <em>Download anyway</em>.</li>
-          <li><strong>Allow the install</strong>Open the downloaded <code>bvm.apk</code>. If Android asks, allow your browser or Files app to <em>install unknown apps</em>.</li>
-          <li><strong>Confirm</strong>Google Play Protect may say it doesn't recognise the developer yet. Tap <em>More details</em> &gt; <em>Install anyway</em>.</li>
-          <li><strong>Sign up</strong>Open BVM, pick a username, confirm your e-mail with a one-time code and set your app password. Share your username with the people you want to talk to.</li>
+          <li><strong>Download the app</strong>Tap "Download for Android" on your phone. If the browser asks whether to keep the file, choose <em>Download anyway</em>.</li>
+          <li><strong>Allow the install</strong>Open <code>bvm.apk</code>. If Android asks, allow your browser or Files app to <em>install unknown apps</em>.</li>
+          <li><strong>Confirm</strong>Play Protect may say it doesn't know the developer yet. Tap <em>More details</em> &gt; <em>Install anyway</em>.</li>
+          <li><strong>Sign up</strong>Pick a username, confirm your e-mail with a one-time code and set your app password. Share your username with the people you want to talk to.</li>
         </ol>
         {{CHECKSUM_BLOCK}}
       </div>
@@ -71,13 +138,13 @@
     <section id="faq">
       <div class="wrap">
         <h2>Questions</h2>
-        <p class="sub">&nbsp;</p>
-        <details><summary>Is BVM free?</summary><p>Yes. There are no ads and no paid tiers you need. Some extra features may come with an optional paid plan later.</p></details>
-        <details><summary>Can you read my messages?</summary><p>No. Messages are encrypted on your phone before they leave it, and only the other person's phone can decrypt them. The server sees only encrypted data, which it deletes after delivery.</p></details>
-        <details><summary>What happens if I lose my phone?</summary><p>Sign in on the new phone with your e-mail and your existing app password: your contacts, name, picture and settings come back from an encrypted backup. Chat history is never backed up, so chats start empty.</p></details>
+        <p class="sub">Short answers, no fine print.</p>
+        <details><summary>Is BVM free?</summary><p>Yes. No ads, and nothing you need to pay for. Some extras may come with an optional paid plan later.</p></details>
+        <details><summary>Can you read my messages?</summary><p>No. They are encrypted on your phone before they leave it, and only the other person's phone can open them. The server sees sealed data only and deletes it on delivery.</p></details>
+        <details><summary>What if I lose my phone?</summary><p>Sign in on the new phone with your e-mail and your app password: contacts, name, picture and settings come back from an encrypted backup that only your password opens. Chat history is never backed up, so chats start empty.</p></details>
         <details><summary>Who can find me?</summary><p>Only people who know your exact username. There is no directory to browse, and your phone number and e-mail are never shown to anyone.</p></details>
-        <details><summary>Is it on Google Play?</summary><p>Not yet. Until then you can install it from this site; updates are announced here.</p></details>
-        <details><summary>How do I update?</summary><p>Download the new version from this page and install it over the old one. Your chats are kept. Don't uninstall first: that erases the chats on that phone.</p></details>
+        <details><summary>Is it on Google Play?</summary><p>Not yet. Until then you can install it from this site; new versions are announced here.</p></details>
+        <details><summary>How do I update?</summary><p>Download the new version here and install it over the old one. Your chats are kept. Don't uninstall first: that erases the chats on that phone.</p></details>
       </div>
     </section>
 
@@ -86,7 +153,7 @@
 
   <footer>
     <div class="wrap">
-      <span>© {{YEAR}} BVM</span>
+      <span>© {{YEAR}} BVM · Made by a single developer</span>
       <span><a href="privacy.html">Privacy policy</a> · <a href="mailto:{{CONTACT}}">{{CONTACT}}</a></span>
     </div>
   </footer>

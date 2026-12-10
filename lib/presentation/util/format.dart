@@ -44,6 +44,16 @@ String describeError(Object error) {
   }
   if (error is EmailBlockedException) return 'This e-mail address can\'t be used with BVM.';
   if (error is RateLimitedException) return 'You did that too often. Wait a while and try again.';
+  if (error is AccountRestrictedException) {
+    return 'Several people reported this account as spam, so it cannot start new chats for now. '
+        'Write to bvm.apps.official@gmail.com if this is a mistake.';
+  }
+  if (error is KeyChangeUnconfirmedException) {
+    return 'This person\'s security code changed. Check the notice in the chat and tap OK to continue.';
+  }
+  if (error is RecipientInboxFullException) {
+    return 'The message is waiting on your phone and will be sent automatically later.';
+  }
   if (error is ChatBlockedException) return 'Unblock this person to send messages.';
   if (error is UnsupportedImageException) return 'This picture format isn\'t supported. Try a JPEG or PNG.';
   if (error is ArgumentError && '${error.message}'.contains('image too large')) {

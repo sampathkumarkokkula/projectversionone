@@ -66,6 +66,8 @@ class AccountService {
   static const _setupComplete = 'setup.complete';
 
   static const int _oneTimeKeyTarget = 50;
+  static const _fallbackRotatedKey = 'olm.fallback.rotatedAt';
+  static const Duration _fallbackLifetime = Duration(days: 7);
   static const int _oneTimeKeyLowWater = 20;
 
   static final RegExp usernamePattern = RegExp(r'^[a-z0-9_]{3,24}$');
@@ -198,7 +200,7 @@ class AccountService {
   Future<UnlockMode?> restoreOnThisDevice({required MyProfile profile, required String password}) async {
     final copies = _remoteBackup;
     if (copies == null) throw StateError('no backup');
-    final restored = await backup.open(copies, password);
+    final restored = await backup.open(copies, password, userId: profile.userId);
     if (restored == null) return null;
     await lock.importVerifiers(main: restored.mainVerifier, secondary: restored.secondaryVerifier);
     final result = await lock.verify(password);
@@ -206,11 +208,30 @@ class AccountService {
     await backup.importKeys(restored);
     await _becomeCurrentDevice();
     await _finishSetup(profile.username);
+    await ensureSavedMessages();
     await backup.restoreContent(restored, backend);
+    // Backups from before format 2 hold the same content in both copies;
+    // typing the secondary password then still erases its chats.
     final mode = result == UnlockResult.duress ? UnlockMode.duress : UnlockMode.normal;
     if (mode == UnlockMode.duress) await wipe.duressWipe();
+    final at = restored.createdAtMs;
+    if (at != null) {
+      // Shown in the notes chat, so a backup older than expected is noticed
+      // (the server could serve an old one; audit M9).
+      await messages.addNotice(
+        profile.userId,
+        'Your passwords, profile and contacts were restored from a backup made on ${_formatDate(at)}. '
+        'If you changed something after that date, set it again.',
+      );
+    }
     _remoteBackup = null;
     return mode;
+  }
+
+  static String _formatDate(int epochMs) {
+    final d = DateTime.fromMillisecondsSinceEpoch(epochMs).toLocal();
+    String two(int v) => v.toString().padLeft(2, '0');
+    return '${d.year}-${two(d.month)}-${two(d.day)} ${two(d.hour)}:${two(d.minute)}';
   }
 
   Future<bool> usernameAvailable(String username) =>
@@ -345,8 +366,12 @@ class AccountService {
     LockService.validate(mainPassword);
     await _verifyCodeLimited(email, code);
     if (backend.userId != await db.read(_selfId)) {
+      await backend.signOutLocally();
       throw StateError('the code belongs to a different account');
     }
+    // Again here, not only on the first screen: no path to new passwords
+    // skips the erase of the protected chats.
+    await wipe.wipeBeforePasswordReset();
     await lock.configure(main: mainPassword, secondary: secondaryPassword);
   }
 
@@ -419,10 +444,19 @@ class AccountService {
       final profile = await backend.myProfile();
       if (profile == null) return;
       if (profile.identityKey != await crypto.identityKey()) throw const DeviceReplacedException();
-      if (profile.oneTimeKeyCount >= _oneTimeKeyLowWater) return;
-      final upload = await crypto.generateKeys(count: _oneTimeKeyTarget - profile.oneTimeKeyCount);
+      // The fallback key is reusable by design; a new one every week limits
+      // how long any single one can be used (audit H5). vodozemac keeps the
+      // previous one for messages still on their way.
+      final now = DateTime.now().millisecondsSinceEpoch;
+      final rotatedAt = int.tryParse(await db.read(_fallbackRotatedKey) ?? '');
+      if (rotatedAt == null) await db.write(_fallbackRotatedKey, '$now');
+      final rotate = rotatedAt != null && now - rotatedAt > _fallbackLifetime.inMilliseconds;
+      if (!rotate && profile.oneTimeKeyCount >= _oneTimeKeyLowWater) return;
+      final missing = profile.oneTimeKeyCount >= _oneTimeKeyLowWater ? 0 : _oneTimeKeyTarget - profile.oneTimeKeyCount;
+      final upload = await crypto.generateKeys(count: missing, rotateFallback: rotate);
       await backend.uploadKeys(upload.oneTimeKeys, fallbackKey: upload.fallbackKey);
       await crypto.markPublished();
+      if (rotate) await db.write(_fallbackRotatedKey, '$now');
     } on DeviceReplacedException {
       rethrow;
     } on Object catch (e) {

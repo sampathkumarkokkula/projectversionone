@@ -26,6 +26,9 @@ class OlmCrypto implements E2eCrypto {
   static const _accountKey = 'olm.account';
   static const _maxSessionsPerPeer = 3;
 
+  /// KeyValues prefix: ids of every inbound session ever created here.
+  static const _seenInboundPrefix = 'olm.in.';
+
   Future<vod.Account> _loadAccount() async {
     final pickle = await db.read(_accountKey);
     if (pickle == null) throw StateError('no Olm account on this device');
@@ -176,6 +179,17 @@ class OlmCrypto implements E2eCrypto {
       theirIdentityKey: vod.Curve25519PublicKey.fromBase64(peerIdentityKey),
       preKeyMessageBase64: envelope.body,
     );
+    // Replay guard (audit H5): a pre-key message that none of the stored
+    // sessions could read, but that recreates a session already seen, is an
+    // old message delivered again (possible with the reusable fallback key).
+    // Accepting it would rewind the ratchet and replay the whole chain.
+    final sessionId = inbound.session.sessionId;
+    final seenKey = '$_seenInboundPrefix$sessionId';
+    final known = await (db.select(db.olmSessions)..where((s) => s.sessionId.equals(sessionId))).getSingleOrNull();
+    if (known != null || await db.read(seenKey) != null) {
+      throw StateError('replayed pre-key message');
+    }
+    await db.write(seenKey, '${clock.nowMs()}');
     await _storeSession(peerId, inbound.session);
     await _saveAccount(account);
     return inbound.plaintext;
