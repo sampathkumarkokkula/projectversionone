@@ -12,14 +12,17 @@ import '../widgets/private_text_field.dart';
 
 /// Start a chat by exact username. No contact list is ever read or uploaded.
 class NewChatScreen extends ConsumerStatefulWidget {
-  const NewChatScreen({super.key});
+  const NewChatScreen({super.key, this.initialUsername});
+
+  /// Pre-filled username (from the search screen).
+  final String? initialUsername;
 
   @override
   ConsumerState<NewChatScreen> createState() => _NewChatScreenState();
 }
 
 class _NewChatScreenState extends ConsumerState<NewChatScreen> {
-  final _username = TextEditingController();
+  late final _username = TextEditingController(text: widget.initialUsername ?? '');
   bool _busy = false;
   String? _error;
 

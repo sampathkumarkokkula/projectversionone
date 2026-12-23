@@ -18,6 +18,7 @@ import '../widgets/common.dart';
 import '../widgets/image_pick.dart';
 import '../widgets/private_text_field.dart';
 import 'chat_info_screen.dart';
+import 'emoji_picker.dart';
 import 'photo_viewer.dart';
 import 'safety_actions.dart';
 import 'timer_sheet.dart';
@@ -454,10 +455,18 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                                 maxLines: 5,
                                 keyboardType: TextInputType.multiline,
                                 textCapitalization: TextCapitalization.sentences,
-                                decoration: const InputDecoration(
+                                decoration: InputDecoration(
                                   hintText: 'Message',
                                   isDense: true,
-                                  border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(24))),
+                                  border: const OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(24))),
+                                  suffixIcon: IconButton(
+                                    tooltip: 'Emoji',
+                                    icon: const Icon(Icons.emoji_emotions_outlined),
+                                    onPressed: () async {
+                                      final emoji = await pickEmoji(context);
+                                      if (emoji != null) insertAtCursor(_composer, emoji);
+                                    },
+                                  ),
                                 ),
                               ),
                             ),
@@ -671,7 +680,14 @@ class _MessageBubble extends StatelessWidget {
                 if (isImage)
                   _PhotoThumbnail(messageId: message.id)
                 else
-                  Align(alignment: Alignment.centerLeft, child: Text(message.body)),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      message.body,
+                      // A few emojis on their own are shown big.
+                      style: isEmojiOnly(message.body) ? const TextStyle(fontSize: 36, height: 1.2) : null,
+                    ),
+                  ),
                 const SizedBox(height: 2),
                 Padding(
                   padding: EdgeInsets.only(right: isImage ? 6 : 0),

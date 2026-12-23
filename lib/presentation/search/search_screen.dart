@@ -3,8 +3,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../app/account_service.dart';
 import '../../data/local/app_database.dart';
 import '../chat/chat_screen.dart';
+import '../chats/new_chat_screen.dart';
 import '../providers.dart';
 import '../util/format.dart';
 import '../widgets/avatar.dart';
@@ -57,6 +59,29 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     });
   }
 
+  /// Chats whose name or username contains [q] (all-chats search only).
+  List<Chat> _people(List<ChatSummary>? chats, String q) {
+    if (widget.chatId != null || q.isEmpty || chats == null) return const [];
+    final needle = q.toLowerCase().replaceFirst('@', '');
+    if (needle.isEmpty) return const [];
+    return [
+      for (final s in chats)
+        if (s.chat.name.toLowerCase().contains(needle) ||
+            (!s.chat.isSavedMessages && s.chat.peerUsername.contains(needle)))
+          s.chat,
+    ];
+  }
+
+  /// A valid username nobody in the list has: offer to start a chat with it.
+  /// The directory is only asked when the user taps (exact match, rate limited).
+  String? _newUsername(List<Chat> people, String q) {
+    if (widget.chatId != null) return null;
+    final name = AccountService.normalizeUsername(q.replaceFirst('@', ''));
+    if (!AccountService.usernamePattern.hasMatch(name)) return null;
+    if (people.any((c) => !c.isSavedMessages && c.peerUsername == name)) return null;
+    return name;
+  }
+
   void _open(SearchHit hit) {
     if (widget.chatId != null) {
       Navigator.of(context).pop(hit.message.id);
@@ -70,6 +95,34 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final people = _people(ref.watch(chatSummariesProvider).value, _searched);
+    final newUsername = _searched.isEmpty ? null : _newUsername(people, _searched);
+    final peopleTiles = <Widget>[
+      if (people.isNotEmpty || newUsername != null) const _Section('People'),
+      for (final chat in people)
+        ListTile(
+          leading: AvatarCircle(ownerId: chat.avatarOwnerId, name: chat.name),
+          title: Text(chat.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+          subtitle: chat.isSavedMessages ? const Text('Your notes') : Text('@${chat.peerUsername}'),
+          onTap: () => unawaited(Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => ChatScreen(chatId: chat.peerId)),
+          )),
+        ),
+      if (newUsername != null)
+        ListTile(
+          leading: CircleAvatar(
+            backgroundColor: scheme.primaryContainer,
+            foregroundColor: scheme.onPrimaryContainer,
+            child: const Icon(Icons.person_search_outlined),
+          ),
+          title: Text('Find @$newUsername'),
+          subtitle: const Text('Start a chat if someone has exactly this username'),
+          onTap: () => unawaited(Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => NewChatScreen(initialUsername: newUsername)),
+          )),
+        ),
+      if (_hits.isNotEmpty && (people.isNotEmpty || newUsername != null)) const _Section('Messages'),
+    ];
     return Scaffold(
       appBar: AppBar(
         title: PrivateTextField(
@@ -79,25 +132,33 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           textInputAction: TextInputAction.search,
           onSubmitted: (v) => unawaited(_search(v.trim())),
           decoration: InputDecoration(
-            hintText: widget.chatId == null ? 'Search all messages' : 'Search in this chat',
+            hintText: widget.chatId == null ? 'Search people and messages' : 'Search in this chat',
             border: InputBorder.none,
           ),
         ),
       ),
       body: _searched.isEmpty
-          ? const Center(
+          ? Center(
               child: Padding(
-                padding: EdgeInsets.all(32),
-                child: Text('Search runs only on this phone. Photos are not searched.', textAlign: TextAlign.center),
+                padding: const EdgeInsets.all(32),
+                child: Text(
+                  widget.chatId == null
+                      ? 'Find a chat by name or @username, or search your messages. '
+                          'Runs only on this phone; photos are not searched.'
+                      : 'Search runs only on this phone. Photos are not searched.',
+                  textAlign: TextAlign.center,
+                ),
               ),
             )
-          : _hits.isEmpty
-              ? Center(child: Text('No messages contain "$_searched".'))
+          : _hits.isEmpty && peopleTiles.isEmpty
+              ? Center(child: Text('Nothing matches "$_searched".'))
               : ListView.separated(
-                  itemCount: _hits.length,
-                  separatorBuilder: (_, _) => const Divider(height: 1, indent: 72),
-                  itemBuilder: (context, i) {
-                    final hit = _hits[i];
+                  itemCount: peopleTiles.length + _hits.length,
+                  separatorBuilder: (_, i) =>
+                      i < peopleTiles.length ? const SizedBox.shrink() : const Divider(height: 1, indent: 72),
+                  itemBuilder: (context, index) {
+                    if (index < peopleTiles.length) return peopleTiles[index];
+                    final hit = _hits[index - peopleTiles.length];
                     return ListTile(
                       leading: AvatarCircle(ownerId: hit.chat.avatarOwnerId, name: hit.chat.name),
                       title: Text(
@@ -116,6 +177,18 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                 ),
     );
   }
+}
+
+class _Section extends StatelessWidget {
+  const _Section(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
+        child: Text(text, style: Theme.of(context).textTheme.labelLarge),
+      );
 }
 
 /// The message text with every occurrence of [query] in bold, trimmed so the

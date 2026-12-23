@@ -83,6 +83,25 @@ class _EraseChatsScreenState extends ConsumerState<EraseChatsScreen> {
                     style: text.bodySmall,
                   ),
                 ),
+                // Saved Messages is listed but locked: erasing your own notes
+                // will come with the paid plan.
+                CheckboxListTile(
+                  enabled: false,
+                  value: false,
+                  onChanged: null,
+                  secondary: CircleAvatar(
+                    backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
+                    child: const Icon(Icons.bookmark_outline),
+                  ),
+                  title: const Text(savedMessagesTitle),
+                  subtitle: const Row(
+                    children: [
+                      Icon(Icons.lock_outline, size: 14),
+                      SizedBox(width: 4),
+                      Flexible(child: Text('Needs BVM Plus (coming soon)')),
+                    ],
+                  ),
+                ),
                 if (chats.every((s) => s.chat.isSavedMessages))
                   const Padding(padding: EdgeInsets.all(16), child: Text('No chats yet.')),
                 for (final summary in chats.where((s) => !s.chat.isSavedMessages))

@@ -39,11 +39,14 @@
             <span>No copies on servers. No words in notifications.</span>
             <span>Your chats live on two phones. Nowhere else.</span>
           </div>
-          {{DOWNLOAD_BUTTON}}
-          <a class="btn ghost" href="#why">Why it matters</a>
+          <div class="actions">
+            {{DOWNLOAD_BUTTON}}
+            <a class="btn ghost" href="#why">Why it matters</a>
+          </div>
           <div class="meta">{{DOWNLOAD_META}}</div>
         </div>
         <div class="phone" aria-hidden="true">
+          <div class="seal">🔒</div>
           <div class="screen">
             <div class="bar">Asha<small>@asha · end-to-end encrypted</small></div>
             <div class="msgs">
@@ -153,7 +156,7 @@
 
   <footer>
     <div class="wrap">
-      <span>© {{YEAR}} BVM · Made by a single developer</span>
+      <span>© {{YEAR}} BVM · Made with 💜 by a privacy lover</span>
       <span><a href="privacy.html">Privacy policy</a> · <a href="mailto:{{CONTACT}}">{{CONTACT}}</a></span>
     </div>
   </footer>

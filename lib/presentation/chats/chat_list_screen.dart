@@ -25,7 +25,7 @@ class ChatListScreen extends ConsumerWidget {
         title: const Text('Chats'),
         actions: [
           IconButton(
-            tooltip: 'Search messages',
+            tooltip: 'Search people and messages',
             icon: const Icon(Icons.search),
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute<void>(builder: (_) => const SearchScreen()),
