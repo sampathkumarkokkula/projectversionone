@@ -159,7 +159,7 @@ nav a.cta { background: var(--lav); color: var(--ink); padding: 7px 16px; border
 
 /* Lock screen over the chat while the secondary password is typed. */
 .lock {
-  position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  position: absolute; inset: -1px; z-index: 3; display: flex; flex-direction: column; align-items: center; justify-content: center;
   gap: 10px; color: #fff; background: linear-gradient(170deg, #1d1342, #110a29); opacity: 0;
   animation: lock 14s infinite both;
 }
