@@ -201,7 +201,7 @@ $year = (Get-Date).Year.ToString()
 $contactHtml = Html $Contact
 if ($release) {
     $download = "<a class=`"btn`" href=`"https://github.com/$Repo/releases/latest/download/bvm.apk`">&#11015; Download for Android</a>"
-    $meta = ('Version {0} &middot; {1:N0} MB &middot; Android 8.0 or newer' -f (Html $release.Version), $release.SizeMB)
+    $meta = ('Version {0} &middot; Android 8.0 or newer' -f (Html $release.Version))
     $checksum = if ($release.Sha256) {
         "<p class=`"sub tight`">Optional: to check that the file is genuine, compare its SHA-256 with this value (on a PC: <code>certutil -hashfile bvm.apk SHA256</code>).</p>`n<div class=`"hash`">$(Html $release.Sha256)</div>"
     } else { '' }
