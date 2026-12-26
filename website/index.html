@@ -4,11 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
-  <title>BVM: there are messages meant only for you</title>
-  <meta name="description" content="BVM is an end-to-end encrypted 1-to-1 messenger for Android. Your chat history lives only on your two phones. Notifications never contain your words. No ads, no trackers.">
+  <title>BVM: one app, two passwords. Messages meant only for you.</title>
+  <meta name="description" content="BVM is an end-to-end encrypted 1-to-1 messenger for Android with a secondary password: forced to unlock, type it, and BVM opens normally while the chat you chose is erased on both phones.">
   <meta name="referrer" content="no-referrer">
-  <meta property="og:title" content="BVM: there are messages meant only for you">
-  <meta property="og:description" content="End-to-end encrypted chats that live only on your two phones. No ads, no trackers.">
+  <meta property="og:title" content="BVM: one app, two passwords">
+  <meta property="og:description" content="Forced to unlock? Type the other password. BVM opens normally and the chat you chose is erased on both phones.">
   <meta property="og:image" content="feature-graphic.png">
   <meta name="theme-color" content="#110a29">
   <link rel="icon" href="icon-512.png">
@@ -19,6 +19,7 @@
     <div class="wrap">
       <a class="brand" href="./"><img src="icon-512.png" alt="">BVM</a>
       <nav>
+        <a href="#secondary" class="hide-sm">Secondary password</a>
         <a href="#why" class="hide-sm">Why BVM</a>
         <a href="#features" class="hide-sm">Features</a>
         <a href="#faq" class="hide-sm">FAQ</a>
@@ -31,35 +32,102 @@
   <main>
     <div class="hero">
       <div class="wrap">
-        <div>
-          <span class="eyebrow">Private · 1-to-1 · End-to-end encrypted</span>
-          <h1>There are messages<br><span class="glow">meant only for you.</span></h1>
-          <div class="rotator" aria-hidden="true">
-            <span>There are messages the world doesn't need to know.</span>
-            <span>No copies on servers. No words in notifications.</span>
-            <span>Your chats live on two phones. Nowhere else.</span>
-          </div>
+        <div class="hero-text">
+          <p class="kicker">There are messages the world doesn't need to know.</p>
+          <h1>Forced to unlock?<br><span class="glow">Type the other password.</span></h1>
+          <p class="lead">BVM has a <strong>secondary password</strong>. It opens the app like nothing happened, and silently erases the chat you chose, on your phone <em>and</em> on theirs.</p>
+          <ol class="flow" aria-label="How the secondary password works">
+            <li class="f1"><span>🔑</span> Type the secondary password</li>
+            <li class="f2"><span>📱</span> BVM opens normally</li>
+            <li class="f3"><span>🧹</span> The chat is gone, on both phones</li>
+          </ol>
           <div class="actions">
             {{DOWNLOAD_BUTTON}}
-            <a class="btn ghost" href="#why">Why it matters</a>
+            <a class="btn ghost" href="#secondary">See how it works</a>
           </div>
           <div class="meta">{{DOWNLOAD_META}}</div>
         </div>
-        <div class="phone" aria-hidden="true">
-          <div class="seal">🔒</div>
-          <div class="screen">
-            <div class="bar">Asha<small>@asha · end-to-end encrypted</small></div>
-            <div class="msgs">
-              <div class="bubble them">Did you get the results?</div>
-              <div class="bubble me">Yes. Only telling you for now 🤫</div>
-              <div class="bubble them">Safe with me. Nobody else will see this.</div>
-              <div class="bubble me">That's why we use BVM 💜</div>
+        <div class="devices" aria-hidden="true">
+          <div class="twin">
+            <div class="tscreen">
+              <div class="tbar">You</div>
+              <div class="tmsgs">
+                <div class="bubble them">Yes. Only telling you for now 🤫</div>
+                <div class="bubble me">Safe with me.</div>
+                <div class="gone"><span class="poof">🧹</span><b>Erased<br>here too</b></div>
+              </div>
             </div>
-            <div class="notif"><b>BVM</b> · New message</div>
+            <div class="twin-label">Asha's phone</div>
+          </div>
+          <div class="phone">
+            <div class="seal">🔒</div>
+            <div class="screen">
+              <div class="bar">Asha<small>@asha · end-to-end encrypted</small></div>
+              <div class="msgs">
+                <div class="bubble them">Did you get the results?</div>
+                <div class="bubble me">Yes. Only telling you for now 🤫</div>
+                <div class="bubble them">Safe with me. Nobody else will see this.</div>
+                <div class="bubble me">That's why we use BVM 💜</div>
+                <div class="sweep"></div>
+                <div class="gone"><span class="poof">🧹</span><b>Nothing to see here</b>The chat was erased on both phones. To anyone watching, BVM just opened.</div>
+              </div>
+              <div class="notif"><b>BVM</b> · New message</div>
+              <div class="lock">
+                <div class="li">🔒</div>
+                <div class="lt">BVM is locked</div>
+                <div class="ls">Enter your password</div>
+                <div class="field"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+                <div class="tag">typing the secondary password…</div>
+              </div>
+            </div>
           </div>
         </div>
       </div>
     </div>
+
+    <section id="secondary" class="secondary">
+      <div class="wrap">
+        <div class="center"><span class="eyebrow on-light">The secondary password</span></div>
+        <h2>One app. Two passwords.</h2>
+        <p class="sub">Your main password opens BVM as always. The secondary password opens it too, but first it quietly erases the chat you picked. Whoever is watching sees an ordinary unlock.</p>
+        <ul class="uses">
+          <li>At a checkpoint</li>
+          <li>When someone grabs your phone</li>
+          <li>When you are pressured to show your chats</li>
+        </ul>
+        <div class="split">
+          <div class="door">
+            <div class="door-key">🔑 Main password</div>
+            <div class="mini">
+              <span class="them">See you at 7?</span>
+              <span class="me">Yes! Don't tell anyone 🤫</span>
+              <span class="them">Promise.</span>
+            </div>
+            <p>Every chat, exactly as you left it.</p>
+          </div>
+          <div class="vs">or</div>
+          <div class="door alt">
+            <div class="door-key">🗝️ Secondary password</div>
+            <div class="mini empty"><em>🧹</em>No messages</div>
+            <p>Same app, same screens. The chat you chose is already gone, here and on the other phone.</p>
+          </div>
+        </div>
+        <div class="howto">
+          <div class="how"><b>1</b><h3>Pick the chat</h3><p>Settings &gt; Chats erased by secondary password. Choose the conversation that must never be seen.</p></div>
+          <div class="how"><b>2</b><h3>Set a second password</h3><p>Anything different from your main one. Only you know it exists.</p></div>
+          <div class="how"><b>3</b><h3>If you are ever forced</h3><p>Type it. BVM unlocks normally while the chat disappears on both phones.</p></div>
+        </div>
+        <ul class="ticks">
+          <li>Looks exactly like a normal unlock: same screen, same speed</li>
+          <li>No banner, no message, no vibration</li>
+          <li>Settings never show whether a secondary password exists</li>
+          <li>Works offline: their copy goes as soon as their phone is online</li>
+          <li>"Forgot password" cannot be used to get around it</li>
+          <li>Your other chats stay exactly as they are</li>
+        </ul>
+        <p class="fine">Erasing cannot be undone, so choose carefully. The free version protects one chat; more chats and Saved Messages will come with BVM Plus.</p>
+      </div>
+    </section>
 
     <section class="lines">
       <div class="wrap">
@@ -142,6 +210,8 @@
       <div class="wrap">
         <h2>Questions</h2>
         <p class="sub">Short answers, no fine print.</p>
+        <details><summary>What exactly does the secondary password erase?</summary><p>Every message and photo of the chat you picked in Settings, on your phone and on the other person's phone. The chat itself stays in the list, empty, so nothing looks missing. All other chats stay as they are. It can't be undone.</p></details>
+        <details><summary>Can anyone tell I used it?</summary><p>Not from the app. BVM opens the same way with either password, shows no message, and its settings look the same. On the other phone the chat simply becomes empty, without a notice.</p></details>
         <details><summary>Is BVM free?</summary><p>Yes. No ads, and nothing you need to pay for. Some extras may come with an optional paid plan later.</p></details>
         <details><summary>Can you read my messages?</summary><p>No. They are encrypted on your phone before they leave it, and only the other person's phone can open them. The server sees sealed data only and deletes it on delivery.</p></details>
         <details><summary>What if I lose my phone?</summary><p>Sign in on the new phone with your e-mail and your app password: contacts, name, picture and settings come back from an encrypted backup that only your password opens. Chat history is never backed up, so chats start empty.</p></details>
