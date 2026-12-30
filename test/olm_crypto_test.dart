@@ -4,31 +4,24 @@ import 'package:bvm/core/ids.dart';
 import 'package:bvm/data/crypto/olm_crypto.dart';
 import 'package:bvm/domain/models.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:path/path.dart' as p;
-import 'package:vodozemac/vodozemac.dart' as vod;
+import 'package:bvm/data/crypto/bvm_olm.dart';
 
 import 'support/fakes.dart';
 
-/// The E2E handshake against the real vodozemac library.
+/// The E2E handshake against the real vodozemac library, through BVM's own
+/// bindings (native/bvm_olm).
 ///
-/// Needs a host build of the Rust bindings (the Android build compiles them
-/// for the phone only). `scripts/test.ps1` builds it and sets
-/// BVM_VODOZEMAC_LIB_DIR; without it these tests are skipped.
+/// Needs a desktop build of native/bvm_olm (the Android build compiles it
+/// for the phone only). `scripts/test.ps1 -WithOlm` builds it and sets
+/// BVM_OLM_LIB; without it these tests are skipped.
 void main() {
-  final libDir = Platform.environment['BVM_VODOZEMAC_LIB_DIR'];
-  final libFile = libDir == null
-      ? null
-      : File(p.join(libDir, Platform.isWindows ? 'vodozemac_bindings_dart.dll' : 'libvodozemac_bindings_dart.so'));
-  final available = libFile != null && libFile.existsSync();
+  final libPath = Platform.environment['BVM_OLM_LIB'];
+  final available = libPath != null && File(libPath).existsSync();
 
-  group('OlmCrypto (vodozemac)', skip: available ? false : 'BVM_VODOZEMAC_LIB_DIR not set', () {
+  group('OlmCrypto (vodozemac)', skip: available ? false : 'BVM_OLM_LIB not set', () {
     late FakeClock clock;
 
-    setUpAll(() async {
-      // flutter_rust_bridge resolves this against the working directory as a
-      // URI, so pass an absolute file URI rather than a Windows path.
-      await vod.init(libraryPath: Uri.directory(libDir!).toString());
-    });
+    setUpAll(() => BvmOlm.init(libraryPath: libPath));
 
     setUp(() => clock = FakeClock(DateTime.utc(2026, 10, 31).millisecondsSinceEpoch));
 

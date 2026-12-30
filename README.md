@@ -126,8 +126,8 @@ overridden in tests.
 Flutter 3.47.9 (Dart 3.13.7), AGP 9.1, Gradle 9.3.1, JDK 17, Android SDK 36,
 NDK 28.2.13676358, Rust 1.99.1. Packages: drift 2.35.3, sqlite3 3.8.0
 (SQLCipher via build hooks; `sqlcipher_flutter_libs` is end-of-life),
-flutter_secure_storage 11.2.0, supabase_flutter 2.18.3, vodozemac /
-flutter_vodozemac 0.9.0, hashlib 2.4.2, flutter_riverpod 3.4.3,
+flutter_secure_storage 11.2.0, supabase_flutter 2.18.3, vodozemac core
+0.10.0 (own bindings in native/bvm_olm), hashlib 2.4.2, flutter_riverpod 3.4.3,
 firebase_core 5.1.0, firebase_messaging 17.0.1, flutter_local_notifications
 22.3.3, workmanager 0.10.10, image_picker 1.2.4, image 4.13.0, http 1.6.0
 (added 14 Nov 2026). minSdk 26, targetSdk 36.
@@ -390,8 +390,18 @@ being paused, backups, and a test plan on real phones.
 
 ## Licensing
 
-BVM depends on `vodozemac` (AGPL-3.0 Dart bindings over an Apache-2.0 core).
-Distributing the app therefore triggers AGPL obligations. This needs a decision
-before a paid version or App Store release; see SECURITY.md section 1. If you
-publish under the AGPL, put the public repository link into `SOURCE_CODE_URL`
-in `.env`; Settings > About then shows it.
+The encryption runs on the vodozemac core (Apache-2.0) through BVM's own
+bindings in `native/bvm_olm`; no AGPL or GPL code is in the app, so it can be
+distributed closed source (including on the App Store, licence-wise). The
+Apache-2.0 and MIT licences still ask you to ship their notices:
+- **Dart packages:** Flutter lists them in Settings > About automatically.
+- **Rust crates:** shipped inside `libbvm_olm.so`; see `cargo metadata` in
+  `native/bvm_olm`.
+
+The last version with the AGPL bindings is the tag `agpl-vodozemac-1.0`, also
+kept as the separate repository `projectversiononebvm`. `SOURCE_CODE_URL` in
+`.env` is optional now.
+
+`scripts\build-olm.ps1` builds the native library for arm64-v8a, armeabi-v7a
+and x86_64 (the APK and AAB scripts run it). `scripts\test.ps1 -WithOlm`
+builds a copy for this PC and runs the encryption tests against it.

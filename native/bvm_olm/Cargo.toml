@@ -1,0 +1,27 @@
+[package]
+name = "bvm_olm"
+version = "1.0.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "BVM's own thin bindings to the vodozemac Olm implementation (one JSON entry point over the C ABI)."
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+# Matrix's audited Olm/Double Ratchet implementation (Apache-2.0). Same
+# version the app used before, so stored pickles and peers stay compatible.
+vodozemac = "=0.10.0"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.22"
+zeroize = "1"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
+# Panics are caught at the FFI boundary (catch_unwind), so unwinding stays on.
+panic = "unwind"

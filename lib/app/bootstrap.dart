@@ -1,9 +1,12 @@
-import 'package:flutter_vodozemac/flutter_vodozemac.dart' as vodozemac;
+import 'package:flutter/foundation.dart' show LicenseEntryWithLineBreaks, LicenseRegistry;
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:sqlite3/sqlite3.dart' show SqliteException;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+
 import '../core/env.dart';
 import '../core/log.dart';
+import '../data/crypto/bvm_olm.dart';
 import '../data/local/app_database.dart';
 import '../data/local/database_opener.dart';
 import '../data/local/device_key_store.dart';
@@ -39,7 +42,15 @@ Future<BootResult> bootstrap() async {
   try {
     final keyStore = DeviceKeyStore();
     final db = await _openDatabase(keyStore);
-    await vodozemac.init();
+    BvmOlm.init();
+    // Licence notices of the Rust crates in libbvm_olm.so, shown with the
+    // Dart packages under Settings > About > Licenses.
+    LicenseRegistry.addLicense(() async* {
+      yield LicenseEntryWithLineBreaks(
+        const ['bvm_olm (Rust crates)'],
+        await rootBundle.loadString('assets/licenses/rust_crates.txt'),
+      );
+    });
     final pickleKey = await keyStore.pickleKey();
     await Supabase.initialize(
       url: Env.supabaseUrl,

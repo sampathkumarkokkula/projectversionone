@@ -1,14 +1,15 @@
 import 'package:drift/drift.dart';
-import 'package:vodozemac/vodozemac.dart' as vod;
 
 import '../../core/clock.dart';
 import '../../domain/models.dart';
 import '../../domain/payload.dart';
 import '../../domain/ports.dart';
 import '../local/app_database.dart';
+import 'bvm_olm.dart' as olm;
 
 /// [E2eCrypto] backed by vodozemac, Matrix's audited Rust implementation of
-/// Olm (Double Ratchet with a triple Diffie-Hellman handshake).
+/// Olm (Double Ratchet with a triple Diffie-Hellman handshake), through BVM's
+/// own bindings (native/bvm_olm, see bvm_olm.dart).
 ///
 /// Only vodozemac's high-level API is used: Account, Session, signatures and
 /// encrypted pickles. Every operation loads state from the encrypted database,
@@ -29,25 +30,23 @@ class OlmCrypto implements E2eCrypto {
   /// KeyValues prefix: ids of every inbound session ever created here.
   static const _seenInboundPrefix = 'olm.in.';
 
-  Future<vod.Account> _loadAccount() async {
+  Future<olm.OlmAccount> _loadAccount() async {
     final pickle = await db.read(_accountKey);
     if (pickle == null) throw StateError('no Olm account on this device');
-    return vod.Account.fromPickleEncrypted(pickle: pickle, pickleKey: pickleKey);
+    return olm.OlmAccount.fromPickleEncrypted(pickle: pickle, pickleKey: pickleKey);
   }
 
-  Future<void> _saveAccount(vod.Account account) =>
-      db.write(_accountKey, account.toPickleEncrypted(pickleKey));
+  Future<void> _saveAccount(olm.OlmAccount account) =>
+      db.write(_accountKey, account.toPickleEncrypted());
 
-  SignedKey _sign(vod.Account account, String keyId, vod.Curve25519PublicKey key) {
-    final b64 = key.toBase64();
-    return SignedKey(id: keyId, key: b64, signature: account.sign(signedKeyMessage(b64)).toBase64());
-  }
+  SignedKey _sign(olm.OlmAccount account, String keyId, String key) =>
+      SignedKey(id: keyId, key: key, signature: account.sign(signedKeyMessage(key)));
 
-  List<SignedKey> _unpublishedOneTimeKeys(vod.Account account) => [
+  List<SignedKey> _unpublishedOneTimeKeys(olm.OlmAccount account) => [
         for (final entry in account.oneTimeKeys.entries) _sign(account, entry.key, entry.value),
       ];
 
-  SignedKey? _unpublishedFallback(vod.Account account) {
+  SignedKey? _unpublishedFallback(olm.OlmAccount account) {
     final fallback = account.fallbackKey;
     if (fallback.isEmpty) return null;
     final entry = fallback.entries.first;
@@ -56,13 +55,13 @@ class OlmCrypto implements E2eCrypto {
 
   @override
   Future<KeyUpload> createIdentity({required int oneTimeKeys}) async {
-    final account = vod.Account();
+    final account = olm.OlmAccount.create(pickleKey);
     final count = oneTimeKeys.clamp(1, account.maxNumberOfOneTimeKeys);
     account.generateOneTimeKeys(count);
     account.generateFallbackKey();
     final upload = KeyUpload(
-      identityKey: account.curve25519Key.toBase64(),
-      signingKey: account.ed25519Key.toBase64(),
+      identityKey: account.curve25519Key,
+      signingKey: account.ed25519Key,
       oneTimeKeys: _unpublishedOneTimeKeys(account),
       fallbackKey: _unpublishedFallback(account),
     );
@@ -81,8 +80,8 @@ class OlmCrypto implements E2eCrypto {
     if (rotateFallback) account.generateFallbackKey();
     await _saveAccount(account);
     return KeyUpload(
-      identityKey: account.curve25519Key.toBase64(),
-      signingKey: account.ed25519Key.toBase64(),
+      identityKey: account.curve25519Key,
+      signingKey: account.ed25519Key,
       oneTimeKeys: _unpublishedOneTimeKeys(account),
       fallbackKey: _unpublishedFallback(account),
     );
@@ -96,25 +95,25 @@ class OlmCrypto implements E2eCrypto {
   }
 
   @override
-  Future<String> signingKey() async => (await _loadAccount()).ed25519Key.toBase64();
+  Future<String> signingKey() async => (await _loadAccount()).ed25519Key;
 
   String? _identityKeyCache;
 
   @override
   Future<String> identityKey() async =>
-      _identityKeyCache ??= (await _loadAccount()).curve25519Key.toBase64();
+      _identityKeyCache ??= (await _loadAccount()).curve25519Key;
 
   Future<List<OlmSession>> _sessionsFor(String peerId) => (db.select(db.olmSessions)
         ..where((s) => s.peerId.equals(peerId))
         ..orderBy([(s) => OrderingTerm.desc(s.lastUsedAt)]))
       .get();
 
-  Future<void> _storeSession(String peerId, vod.Session session) async {
+  Future<void> _storeSession(String peerId, olm.OlmSession session) async {
     await db.into(db.olmSessions).insertOnConflictUpdate(
           OlmSessionsCompanion.insert(
             sessionId: session.sessionId,
             peerId: peerId,
-            pickle: session.toPickleEncrypted(pickleKey),
+            pickle: session.toPickleEncrypted(),
             lastUsedAt: clock.nowMs(),
           ),
         );
@@ -132,14 +131,15 @@ class OlmCrypto implements E2eCrypto {
   Future<void> startSession(PeerKeys peer, ClaimedKey key) async {
     // The server could hand out a key of its own; the signature binds the key
     // to the peer's Ed25519 identity (which is pinned on first contact).
-    vod.Ed25519PublicKey.fromBase64(peer.signingKey).verify(
+    olm.BvmOlm.verifyEd25519(
+      publicKey: peer.signingKey,
       message: signedKeyMessage(key.publicKey),
-      signature: vod.Ed25519Signature.fromBase64(key.signature),
+      signature: key.signature,
     );
     final account = await _loadAccount();
     final session = account.createOutboundSession(
-      identityKey: vod.Curve25519PublicKey.fromBase64(peer.identityKey),
-      oneTimeKey: vod.Curve25519PublicKey.fromBase64(key.publicKey),
+      identityKey: peer.identityKey,
+      oneTimeKey: key.publicKey,
     );
     await _storeSession(peer.userId, session);
   }
@@ -148,7 +148,7 @@ class OlmCrypto implements E2eCrypto {
   Future<WireEnvelope> encrypt(String peerId, String plaintext) async {
     final rows = await _sessionsFor(peerId);
     if (rows.isEmpty) throw const NoSessionException();
-    final session = vod.Session.fromPickleEncrypted(pickle: rows.first.pickle, pickleKey: pickleKey);
+    final session = olm.OlmSession.fromPickleEncrypted(pickle: rows.first.pickle, pickleKey: pickleKey);
     final encrypted = session.encrypt(plaintext);
     await _storeSession(peerId, session);
     return WireEnvelope(olmType: encrypted.messageType, body: encrypted.ciphertext);
@@ -159,7 +159,7 @@ class OlmCrypto implements E2eCrypto {
     // Existing sessions first (newest first). Each attempt works on a freshly
     // unpickled copy, so a failed attempt never touches stored state.
     for (final row in await _sessionsFor(peerId)) {
-      final session = vod.Session.fromPickleEncrypted(pickle: row.pickle, pickleKey: pickleKey);
+      final session = olm.OlmSession.fromPickleEncrypted(pickle: row.pickle, pickleKey: pickleKey);
       try {
         final plaintext = session.decrypt(messageType: envelope.olmType, ciphertext: envelope.body);
         await _storeSession(peerId, session);
@@ -176,8 +176,8 @@ class OlmCrypto implements E2eCrypto {
     // the one-time key it used from the account.
     final account = await _loadAccount();
     final inbound = account.createInboundSession(
-      theirIdentityKey: vod.Curve25519PublicKey.fromBase64(peerIdentityKey),
-      preKeyMessageBase64: envelope.body,
+      theirIdentityKey: peerIdentityKey,
+      preKeyMessage: envelope.body,
     );
     // Replay guard (audit H5): a pre-key message that none of the stored
     // sessions could read, but that recreates a session already seen, is an

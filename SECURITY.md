@@ -28,12 +28,26 @@ pickles); no cryptographic primitive is implemented in this repository.
 Also noted: `libsignal_dart` (a community wrapper around Signal's official Rust
 `libsignal`, AGPL-3.0) is active but very new, with a single maintainer.
 
-> **License decision for the product owner.** Both candidates are copyleft.
-> With dart-vodozemac (AGPL-3.0) the distributed app must be offered under
-> AGPL-3.0 with source available, and App Store distribution of AGPL code is
-> legally contested. Before a paid version or the iOS release, either accept
-> open-sourcing BVM, obtain a commercial license, or replace the bindings
-> with in-house bindings to the Apache-2.0 vodozemac core.
+> **License (resolved).** The AGPL-3.0 Dart bindings (`vodozemac`,
+> `flutter_vodozemac`) were replaced by BVM's own bindings in
+> `native/bvm_olm`, written from scratch against the Apache-2.0 vodozemac
+> core 0.10.0. The last version with the AGPL bindings is the git tag
+> `agpl-vodozemac-1.0` (and a separate copy in the `projectversiononebvm`
+> repository).
+>
+> * **Interface:** one C function takes a JSON request and returns a JSON
+>   response. Accounts and sessions cross the boundary only as vodozemac's
+>   own encrypted pickles, so no native object outlives a call.
+> * **Safety at the boundary:** panics are caught there, and the request and
+>   response buffers (which carry the pickle key) are overwritten before
+>   they are freed.
+> * **Same cryptography as before:** the same vodozemac version, high-level
+>   API and session configuration v1. A one-time test opened pickles and
+>   messages of the old bindings with the new ones and the other way round,
+>   so updated phones keep their keys and talk to phones that have not
+>   updated.
+> * **Licences:** all 79 Rust dependencies are MIT, Apache-2.0, BSD,
+>   Unlicense or Unicode licensed; `package:ffi` is BSD-3-Clause.
 
 ### How Olm maps to the brief's "X3DH + Double Ratchet"
 

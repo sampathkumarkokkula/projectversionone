@@ -23,8 +23,7 @@ abstract final class Env {
   static const String appVersion = String.fromEnvironment('APP_VERSION');
 
   /// Optional public link to this app's source code, shown in Settings >
-  /// About. The AGPL-3.0 licence of a dependency requires offering the
-  /// source to users of a distributed build.
+  /// About (not required: no dependency is copyleft-licensed).
   static const String sourceCodeUrl = String.fromEnvironment('SOURCE_CODE_URL');
 
   /// Optional https link to a donation page (Settings > Support BVM). Empty:

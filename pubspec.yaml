@@ -29,9 +29,9 @@ dependencies:
   # Backend: e-mail OTP auth, directory, key store, transient relay, Realtime.
   supabase_flutter: ^2.18.3
 
-  # End-to-end encryption: Olm (Double Ratchet) via vodozemac (audited Rust).
-  vodozemac: ^0.9.0
-  flutter_vodozemac: ^0.9.0
+  # End-to-end encryption: Olm (Double Ratchet) via vodozemac (audited Rust,
+  # Apache-2.0), reached through BVM's own bindings in native/bvm_olm.
+  ffi: ^2.1.0
 
   # Argon2id password verifiers, SHA-256 safety numbers, CSPRNG, UUIDs.
   hashlib: ^2.4.2
@@ -74,3 +74,5 @@ flutter:
   assets:
     # Shown in Settings > Privacy policy; single source of the policy text.
     - PRIVACY_POLICY.md
+    # Licence notices of the Rust crates in libbvm_olm.so (scripts/rust-licenses.ps1).
+    - assets/licenses/rust_crates.txt

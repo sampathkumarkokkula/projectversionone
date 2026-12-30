@@ -59,3 +59,7 @@ ios/Flutter/ephemeral/
 .DS_Store
 Thumbs.db
 *.log
+
+# Built by scripts/build-olm.ps1
+/android/app/src/main/jniLibs/
+/native/bvm_olm/target/

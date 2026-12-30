@@ -3,9 +3,9 @@
   Static analysis + unit tests with the project-local toolchain.
 
 .PARAMETER WithOlm
-  Also compiles vodozemac's Rust bindings for this PC (a few minutes the first
-  time) so test/olm_crypto_test.dart can exercise the real E2E handshake.
-  Without it, those tests run only if that host build already exists.
+  Also compiles native/bvm_olm (BVM's own vodozemac bindings) for this PC and
+  runs its Rust tests, so test/olm_crypto_test.dart can exercise the real E2E
+  handshake. Without it, those tests run only if that host build exists.
 
 .PARAMETER WithServer
   Also validates the Supabase SQL (local PostgreSQL) and the Edge Function
@@ -27,18 +27,16 @@ try {
     flutter analyze --no-pub
     if ($LASTEXITCODE -ne 0) { throw 'flutter analyze reported issues' }
 
-    $olmOut = Join-Path $validation 'vodozemac-host'
-    $olmLib = Join-Path $olmOut 'release\vodozemac_bindings_dart.dll'
-    if ($WithOlm -and -not (Test-Path $olmLib)) {
-        $crate = Get-ChildItem (Join-Path $env:PUB_CACHE 'hosted\pub.dev') -Directory -Filter 'flutter_vodozemac-*' |
-            Sort-Object Name | Select-Object -Last 1
-        Push-Location (Join-Path $crate.FullName 'rust')
+    $olmLib = Join-Path $repo 'native\bvm_olm\target\release\bvm_olm.dll'
+    if ($WithOlm) {
+        & (Join-Path $PSScriptRoot 'build-olm.ps1') -HostOnly | Out-Null
+        Push-Location (Join-Path $repo 'native\bvm_olm')
         try {
-            cargo build --release --locked --target-dir $olmOut
-            if ($LASTEXITCODE -ne 0) { throw 'host build of vodozemac failed' }
+            cargo test --release
+            if ($LASTEXITCODE -ne 0) { throw 'bvm_olm Rust tests failed' }
         } finally { Pop-Location }
     }
-    if (Test-Path $olmLib) { $env:BVM_VODOZEMAC_LIB_DIR = Split-Path $olmLib }
+    if (Test-Path $olmLib) { $env:BVM_OLM_LIB = $olmLib }
 
     flutter test --no-pub
     if ($LASTEXITCODE -ne 0) { throw 'tests failed' }

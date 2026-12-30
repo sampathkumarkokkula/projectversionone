@@ -25,6 +25,8 @@ $repo = Split-Path -Parent $PSScriptRoot
 Push-Location $repo
 try {
     & (Join-Path $PSScriptRoot 'check-keystore.ps1')
+    # BVM's own vodozemac bindings for every phone processor type.
+    & (Join-Path $PSScriptRoot 'build-olm.ps1')
 
     $envFile = Join-Path $repo '.env'
     if (-not (Test-Path $envFile)) {

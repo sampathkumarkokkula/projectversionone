@@ -5,11 +5,11 @@ marked **(you)** need a decision or an account only you have.
 
 ## 1. Decisions
 
-- [ ] **(you) Licence.** `vodozemac` (the encryption bindings) is AGPL-3.0.
-  Handing the APK to others means offering them the app's source code. Either
-  make the GitHub repository public and set `SOURCE_CODE_URL` in `.env`
-  (shown in Settings > About), or replace the bindings before distributing.
-  See README "Licensing" and SECURITY.md section 1.
+- [x] **Licence.** The AGPL-3.0 encryption bindings were replaced by BVM's
+  own bindings (`native/bvm_olm`, over the Apache-2.0 vodozemac core), so the
+  app can stay closed source. Keep the third-party notices in Settings >
+  About (Flutter lists the Dart packages automatically) and see README
+  "Licensing".
 - [ ] **(you) Privacy policy.** Fill in the bracketed placeholders in
   `PRIVACY_POLICY.md` (operator name, postal address, contact e-mail, minimum
   age), set the date, and publish it at a public URL (for example the file's
