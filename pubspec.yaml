@@ -56,6 +56,20 @@ dependencies:
   # Opens the optional donation page (Settings > Support BVM) in the browser.
   url_launcher: ^6.3.3
 
+  # Voice messages: recording (AAC, BSD-3-Clause) and playback straight from
+  # memory (MIT; Android MediaPlayer with an in-memory data source).
+  record: ^7.2.0
+  audioplayers: ^6.8.1
+
+  # Files: the system document picker and "Save to phone" (MIT).
+  file_picker: ^13.6.3
+
+  # "Invite a friend": the Android share sheet (BSD-3-Clause).
+  share_plus: ^13.3.1
+
+  # "Share location": the current position, read once in the foreground (MIT).
+  geolocator: ^14.0.1
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

@@ -13,6 +13,7 @@ import 'outbound.dart';
 import 'payload.dart';
 import 'ports.dart';
 import 'timer_policy.dart';
+import 'typing_tracker.dart';
 
 /// Result of handling one incoming envelope.
 class IncomingOutcome {
@@ -36,6 +37,48 @@ class ChatBlockedException implements Exception {
 /// Sending into a chat whose keys changed before the user confirmed it.
 class KeyChangeUnconfirmedException implements Exception {
   const KeyChangeUnconfirmedException();
+}
+
+/// The message is older than [MessageService.editWindow].
+class EditWindowClosedException implements Exception {
+  const EditWindowClosedException();
+}
+
+/// True for a short emoji (sequence) usable as a reaction.
+bool isReactionEmoji(String value) {
+  if (value.isEmpty || value.length > 32 || value.trim() != value) return false;
+  if (RegExp(r'[\x00-\x7F]').hasMatch(value)) return false;
+  return RegExp(r'^(?:\p{Extended_Pictographic}|\p{Emoji_Component}|\u200D|\uFE0F)+$', unicode: true)
+          .hasMatch(value) &&
+      RegExp(r'\p{Extended_Pictographic}', unicode: true).hasMatch(value);
+}
+
+/// A file name that is safe to show and to save under: no folders, no
+/// control or direction-changing characters, at most 120 characters (the
+/// extension is kept). Never empty.
+String cleanFileName(String? value) {
+  var name = (value ?? '').split(RegExp(r'[/\\]')).last;
+  name = name
+      .replaceAll(RegExp(r'[\p{Cc}\p{Cf}\p{Zl}\p{Zp}<>:"|?*]', unicode: true), ' ')
+      .replaceAll(RegExp(r'\s+', unicode: true), ' ')
+      .trim();
+  while (name.startsWith('.')) {
+    name = name.substring(1).trimLeft();
+  }
+  if (name.isEmpty) return 'file';
+  final runes = name.runes.toList();
+  if (runes.length <= 120) return name;
+  final dot = name.lastIndexOf('.');
+  final ext = dot > 0 && name.length - dot <= 10 ? name.substring(dot) : '';
+  final stem = String.fromCharCodes(runes.take(120 - ext.runes.length)).trim();
+  return '$stem$ext';
+}
+
+/// A plausible MIME type, lower case, or null.
+String? cleanMime(String? value) {
+  final v = value?.trim().toLowerCase();
+  if (v == null || v.length > 100) return null;
+  return RegExp(r'^[a-z0-9][a-z0-9!#$&^_.+-]*/[a-z0-9][a-z0-9!#$&^_.+-]*$').hasMatch(v) ? v : null;
 }
 
 /// Shown when a contact's encryption keys change. Usually they reinstalled
@@ -115,8 +158,9 @@ class BackupChat {
   }
 }
 
-/// 1-to-1 chat logic on top of the encrypted local database: text and photo
-/// messages, replies, receipts, deletions, auto-delete timers, wipes,
+/// 1-to-1 chat logic on top of the encrypted local database: text, photo,
+/// voice, file and location messages, replies, edits, reactions, view-once
+/// photos, typing signals, receipts, deletions, auto-delete timers, wipes,
 /// message requests, blocking and profile sharing.
 class MessageService {
   MessageService({
@@ -125,7 +169,8 @@ class MessageService {
     required this.outbound,
     required this.clock,
     required this.ids,
-  });
+    TypingTracker? typing,
+  }) : typing = typing ?? TypingTracker();
 
   final AppDatabase db;
   final E2eCrypto crypto;
@@ -133,17 +178,43 @@ class MessageService {
   final Clock clock;
   final IdGenerator ids;
 
+  /// Who is typing (memory only).
+  final TypingTracker typing;
+
   static const int maxBodyLength = 4000;
 
   /// Largest photo accepted for sending (the picker output is ~100-300 KB).
-  static const int maxImageBytes = 512 * 1024;
+  static int get maxImageBytes => MediaType.image.maxBytes;
+
+  /// Longest voice message.
+  static const Duration maxVoiceDuration = Duration(minutes: 5);
+
+  /// Own text messages can be changed this long after sending (notes in
+  /// Saved Messages at any time).
+  static const Duration editWindow = Duration(minutes: 15);
+
+  /// A view-once photo that was never opened is deleted after this long.
+  static const Duration viewOnceKeptFor = Duration(days: 14);
+
+  /// KeyValues key: '0' = do not send (and do not show) typing signals.
+  static const String typingSettingKey = 'privacy.typing';
 
   /// Largest profile picture accepted from a peer.
   static const int maxAvatarBytes = 48 * 1024;
 
-  /// Photo parts never stay on the server longer than this, even without a
+  /// Media parts never stay on the server longer than this, even without a
   /// timer (text envelopes: 30 days).
   static const Duration imageServerTtl = Duration(days: 7);
+
+  /// A typing signal that is not delivered by then is useless.
+  static const Duration _typingTtl = Duration(seconds: 20);
+
+  /// Typing signals sent since the peer's phone last sent anything. Each one
+  /// advances the encryption ratchet; signals to a phone that stays offline
+  /// expire unread, so their number is kept far below the ratchet's limit
+  /// on skipped messages.
+  static const int _maxTypingUnheard = 30;
+  static String _typingUnheardKey(String peerId) => 'typing.unheard.$peerId';
 
   static const Duration _directoryCheckInterval = Duration(hours: 24);
 
@@ -346,14 +417,78 @@ class MessageService {
   }
 
   /// Sends a photo (a JPEG already shrunk and stripped of metadata by the
-  /// image processor) in parts of [ImagePartPayload.partBytes].
-  Future<String> sendImage(String chatId, Uint8List jpeg, {required int width, required int height, String? replyTo}) {
+  /// image processor). A [viewOnce] photo is not kept on this phone at all,
+  /// and the recipient can open it once.
+  Future<String> sendImage(
+    String chatId,
+    Uint8List jpeg, {
+    required int width,
+    required int height,
+    String? replyTo,
+    bool viewOnce = false,
+  }) {
     if (!_isJpeg(jpeg)) throw ArgumentError('not a JPEG');
     if (jpeg.length > maxImageBytes) throw ArgumentError('image too large');
-    final parts = (jpeg.length / ImagePartPayload.partBytes).ceil();
-    if (parts > ImagePartPayload.maxParts) throw ArgumentError('image too large');
+    return _sendMedia(
+      chatId,
+      jpeg,
+      type: MediaType.image,
+      width: width,
+      height: height,
+      viewOnce: viewOnce,
+      replyTo: replyTo,
+    );
+  }
+
+  /// Sends a voice message (AAC in an MPEG-4 file, from the recorder).
+  Future<String> sendVoice(String chatId, Uint8List audio, {required int durationMs, String? replyTo}) {
+    if (!_isMp4(audio)) throw ArgumentError('not an MPEG-4 audio file');
+    if (durationMs <= 0 || durationMs > maxVoiceDuration.inMilliseconds + 2000) {
+      throw ArgumentError('voice message too long');
+    }
+    if (audio.length > MediaType.voice.maxBytes) throw ArgumentError('voice message too large');
+    return _sendMedia(chatId, audio, type: MediaType.voice, durationMs: durationMs, replyTo: replyTo);
+  }
+
+  /// Sends a document as it is (at most [MediaType.file] max bytes).
+  Future<String> sendFile(String chatId, Uint8List bytes, {required String name, String? mime, String? replyTo}) {
+    if (bytes.isEmpty) throw ArgumentError('empty file');
+    if (bytes.length > MediaType.file.maxBytes) throw ArgumentError('file too large');
+    return _sendMedia(
+      chatId,
+      bytes,
+      type: MediaType.file,
+      fileName: cleanFileName(name),
+      mime: cleanMime(mime),
+      replyTo: replyTo,
+    );
+  }
+
+  static MessageKind _kindOf(MediaType type) => switch (type) {
+        MediaType.image => MessageKind.image,
+        MediaType.voice => MessageKind.voice,
+        MediaType.file => MessageKind.file,
+      };
+
+  /// Stores a media message and queues it in parts of
+  /// [MediaPartPayload.partBytes].
+  Future<String> _sendMedia(
+    String chatId,
+    Uint8List bytes, {
+    required MediaType type,
+    int width = 0,
+    int height = 0,
+    int? durationMs,
+    String? fileName,
+    String? mime,
+    bool viewOnce = false,
+    String? replyTo,
+  }) {
+    final parts = (bytes.length / MediaPartPayload.partBytes).ceil();
+    if (parts < 1 || parts > type.maxParts) throw ArgumentError('${type.name} too large');
     return db.transaction(() async {
       final chat = await _sendableChat(chatId);
+      if (viewOnce && chat.isSavedMessages) throw ArgumentError('Saved Messages has no view-once photos');
       final now = clock.nowMs();
       final id = ids.newId();
       final ttl = chat.timerSeconds;
@@ -364,32 +499,52 @@ class MessageService {
               id: id,
               chatId: chatId,
               fromMe: true,
-              kind: MessageKind.image.name,
-              body: '',
+              kind: _kindOf(type).name,
+              // The file name doubles as the searchable text of a file message.
+              body: fileName ?? '',
               sentAt: now,
               localAt: now,
               expiresAt: Value(expiresAt),
               status: (chat.isSavedMessages ? MessageStatus.sent : MessageStatus.pending).name,
               replyTo: Value(replyTo),
+              viewOnce: Value(viewOnce),
             ),
           );
-      await db.into(db.media).insert(MediaCompanion.insert(messageId: id, bytes: jpeg, width: width, height: height));
-      final digest = sha256.convert(jpeg).hex();
+      if (!viewOnce) {
+        await db.into(db.media).insert(
+              MediaCompanion.insert(
+                messageId: id,
+                bytes: bytes,
+                width: width,
+                height: height,
+                name: Value(fileName),
+                mime: Value(mime),
+                durationMs: Value(durationMs),
+                size: Value(bytes.length),
+              ),
+            );
+      }
+      final digest = sha256.convert(bytes).hex();
       for (var i = 0; i < parts; i++) {
-        final start = i * ImagePartPayload.partBytes;
-        final end = min(start + ImagePartPayload.partBytes, jpeg.length);
+        final start = i * MediaPartPayload.partBytes;
+        final end = min(start + MediaPartPayload.partBytes, bytes.length);
         await outbound.enqueue(
           chatId,
-          ImagePartPayload(
+          MediaPartPayload(
             id: id,
             part: i,
             total: parts,
             sentAt: now,
             ttlSeconds: ttl,
+            type: type,
             width: width,
             height: height,
+            durationMs: durationMs,
+            fileName: fileName,
+            mime: mime,
+            viewOnce: viewOnce,
             sha256: digest,
-            data: base64Encode(Uint8List.sublistView(jpeg, start, end)),
+            data: base64Encode(Uint8List.sublistView(bytes, start, end)),
             replyTo: replyTo,
           ),
           messageId: id,
@@ -399,6 +554,170 @@ class MessageService {
       await db.touchChat(chatId, now);
       return id;
     });
+  }
+
+  /// Shares a place (the sender's current location, picked by the app).
+  Future<String> sendLocation(String chatId, GeoPoint point, {String? replyTo}) {
+    if (!point.isValid) throw ArgumentError('invalid location');
+    return db.transaction(() async {
+      final chat = await _sendableChat(chatId);
+      final now = clock.nowMs();
+      final id = ids.newId();
+      final ttl = chat.timerSeconds;
+      final expiresAt = ttl == null ? null : now + ttl * 1000;
+      await db.into(db.messages).insert(
+            MessagesCompanion.insert(
+              id: id,
+              chatId: chatId,
+              fromMe: true,
+              kind: MessageKind.location.name,
+              body: point.encode(),
+              sentAt: now,
+              localAt: now,
+              expiresAt: Value(expiresAt),
+              status: (chat.isSavedMessages ? MessageStatus.sent : MessageStatus.pending).name,
+              replyTo: Value(replyTo),
+            ),
+          );
+      await outbound.enqueue(
+        chatId,
+        LocationPayload(
+          id: id,
+          latitude: point.latitude,
+          longitude: point.longitude,
+          accuracyMeters: point.accuracyMeters,
+          sentAt: now,
+          ttlSeconds: ttl,
+          replyTo: replyTo,
+        ),
+        messageId: id,
+        expiresAtMs: expiresAt,
+      );
+      await db.touchChat(chatId, now);
+      return id;
+    });
+  }
+
+  /// Whether [message] can still be edited by this user.
+  bool canEdit(Message message, Chat chat) {
+    if (!message.fromMe || message.kind != MessageKind.text.name) return false;
+    if (chat.isSavedMessages) return true;
+    return clock.nowMs() - message.sentAt <= editWindow.inMilliseconds;
+  }
+
+  /// Changes the text of one of this user's own messages on both phones (an
+  /// encrypted edit command). The message gets an "edited" mark.
+  Future<void> editMessage(String messageId, String text) {
+    final body = text.trim();
+    if (body.isEmpty) throw ArgumentError('empty message');
+    if (body.length > maxBodyLength) throw ArgumentError('message too long');
+    return db.transaction(() async {
+      final message = await db.messageById(messageId);
+      if (message == null) throw StateError('message gone');
+      final chat = await _sendableChat(message.chatId);
+      if (!canEdit(message, chat)) throw const EditWindowClosedException();
+      if (message.body == body) return;
+      final now = clock.nowMs();
+      await (db.update(db.messages)..where((m) => m.id.equals(messageId)))
+          .write(MessagesCompanion(body: Value(body), editedAt: Value(now)));
+      await outbound.enqueue(
+        chat.peerId,
+        EditPayload(id: messageId, body: body, editedAt: now),
+        messageId: messageId,
+        // An edit never outlives the message on the server.
+        expiresAtMs: message.expiresAt,
+      );
+    });
+  }
+
+  /// Sets (or with null, removes) this user's reaction to a message.
+  Future<void> react(String messageId, String? emoji) {
+    if (emoji != null && !isReactionEmoji(emoji)) throw ArgumentError('not an emoji');
+    return db.transaction(() async {
+      final message = await db.messageById(messageId);
+      if (message == null || message.kind == MessageKind.system.name) return;
+      final chat = await _sendableChat(message.chatId);
+      final now = clock.nowMs();
+      await db.setReaction(messageId, fromMe: true, emoji: emoji, at: now);
+      await outbound.enqueue(
+        chat.peerId,
+        ReactionPayload(id: messageId, emoji: emoji, at: now),
+        messageId: messageId,
+        expiresAtMs: message.expiresAt,
+      );
+    });
+  }
+
+  Future<bool> typingEnabled() async => await db.read(typingSettingKey) != '0';
+
+  /// Tells the peer "typing" (the caller limits how often). Only for
+  /// accepted chats with a session, only while the setting is on, and only
+  /// a bounded number of times until the peer's phone answers.
+  Future<bool> sendTyping(String chatId) => db.transaction(() async {
+        if (!await typingEnabled()) return false;
+        final chat = await db.chatById(chatId);
+        if (chat == null || chat.isSavedMessages || !chat.accepted || chat.blocked || chat.keyChangePending) {
+          return false;
+        }
+        if (!await crypto.hasSession(chatId)) return false;
+        final key = _typingUnheardKey(chatId);
+        final unheard = int.tryParse(await db.read(key) ?? '') ?? 0;
+        if (unheard >= _maxTypingUnheard) return false;
+        final now = clock.nowMs();
+        await outbound.enqueue(chatId, TypingPayload(at: now), expiresAtMs: now + _typingTtl.inMilliseconds);
+        await db.write(key, '${unheard + 1}');
+        return true;
+      });
+
+  /// Opens a received view-once photo: returns its JPEG and, in the same
+  /// step, deletes it from this phone and tells the sender it was opened.
+  /// Null when it was opened before.
+  Future<Uint8List?> openViewOnce(String messageId) => db.transaction(() async {
+        final message = await db.messageById(messageId);
+        if (message == null || !message.viewOnce || message.fromMe || message.openedAt != null) return null;
+        final item = await db.mediaOf(messageId);
+        final now = clock.nowMs();
+        await (db.delete(db.media)..where((m) => m.messageId.equals(messageId))).go();
+        await (db.update(db.messages)..where((m) => m.id.equals(messageId)))
+            .write(MessagesCompanion(openedAt: Value(now)));
+        await db.write(walCheckpointFlag, '1');
+        final chat = await db.chatById(message.chatId);
+        if (chat != null &&
+            chat.accepted &&
+            !chat.blocked &&
+            !chat.keyChangePending &&
+            await crypto.hasSession(chat.peerId)) {
+          await outbound.enqueue(chat.peerId, OpenedPayload(ids: [messageId]));
+        }
+        return item?.bytes;
+      });
+
+  /// Sends a copy of a message to another chat (no "forwarded from" label).
+  Future<String> forwardMessage(String messageId, String targetChatId) async {
+    final message = await db.messageById(messageId);
+    if (message == null) throw StateError('message gone');
+    if (message.viewOnce) throw ArgumentError('view-once photos cannot be forwarded');
+    final kind = MessageKind.parse(message.kind);
+    switch (kind) {
+      case MessageKind.text:
+        return sendText(targetChatId, message.body);
+      case MessageKind.location:
+        final point = GeoPoint.parse(message.body);
+        if (point == null) throw StateError('bad location');
+        return sendLocation(targetChatId, point);
+      case MessageKind.image:
+      case MessageKind.voice:
+      case MessageKind.file:
+        final item = await db.mediaOf(messageId);
+        if (item == null) throw StateError('media gone');
+        return switch (kind) {
+          MessageKind.image => sendImage(targetChatId, item.bytes, width: item.width, height: item.height),
+          MessageKind.voice => sendVoice(targetChatId, item.bytes, durationMs: item.durationMs ?? 1),
+          _ => sendFile(targetChatId, item.bytes, name: item.name ?? message.body, mime: item.mime),
+        };
+      case MessageKind.system:
+        throw ArgumentError('notices cannot be forwarded');
+    }
   }
 
   /// Removes a message from this phone only. A message that has not left the
@@ -457,7 +776,7 @@ class MessageService {
               ..where((m) =>
                   m.chatId.equals(chatId) &
                   m.fromMe.equals(false) &
-                  m.kind.isIn([MessageKind.text.name, MessageKind.image.name]) &
+                  m.kind.isIn(contentKinds) &
                   m.status.equals(MessageStatus.received.name)))
             .get();
         if (unread.isEmpty) return;
@@ -767,6 +1086,9 @@ class MessageService {
           return finish(const IncomingOutcome.skipped());
         }
 
+        // The peer's phone is online and its ratchet has caught up.
+        if (chat != null) await db.remove(_typingUnheardKey(env.senderId));
+
         final payload = Payload.decode(plaintext);
         if (payload is HelloPayload || payload is UnknownPayload) {
           return finish(const IncomingOutcome.skipped());
@@ -774,7 +1096,7 @@ class MessageService {
 
         if (chat == null) {
           // Only content starts a chat; a stray receipt or delete does not.
-          if (payload is! TextPayload && payload is! ImagePartPayload) {
+          if (payload is! TextPayload && payload is! MediaPartPayload && payload is! LocationPayload) {
             return finish(const IncomingOutcome.skipped());
           }
           if (directory == null) return finish(const IncomingOutcome.skipped());
@@ -841,10 +1163,95 @@ class MessageService {
               mode: InsertMode.insertOrIgnore,
             );
         await db.touchChat(chat.peerId, now);
+        typing.clear(chat.peerId);
         return IncomingOutcome.delivered(chat.peerId, id);
 
-      case ImagePartPayload():
-        return _applyImagePart(chat, payload, now);
+      case MediaPartPayload():
+        return _applyMediaPart(chat, payload, now);
+
+      case LocationPayload(:final id, :final sentAt, :final ttlSeconds, :final replyTo):
+        final wipedBefore = chat.wipedBefore;
+        if (wipedBefore != null && sentAt <= wipedBefore) return const IncomingOutcome.skipped();
+        final expiresAt = _incomingExpiry(sentAt, ttlSeconds, now);
+        if (expiresAt != null && expiresAt <= now) return const IncomingOutcome.skipped();
+        final accuracy = payload.accuracyMeters;
+        final point = GeoPoint(
+          payload.latitude,
+          payload.longitude,
+          accuracy != null && accuracy >= 0 && accuracy <= 100000 ? accuracy : null,
+        );
+        if (!point.isValid) return const IncomingOutcome.skipped();
+        await db.into(db.messages).insert(
+              MessagesCompanion.insert(
+                id: id,
+                chatId: chat.peerId,
+                fromMe: false,
+                kind: MessageKind.location.name,
+                body: point.encode(),
+                sentAt: sentAt,
+                localAt: now,
+                expiresAt: Value(expiresAt),
+                status: MessageStatus.received.name,
+                replyTo: Value(replyTo),
+              ),
+              mode: InsertMode.insertOrIgnore,
+            );
+        await db.touchChat(chat.peerId, now);
+        typing.clear(chat.peerId);
+        return IncomingOutcome.delivered(chat.peerId, id);
+
+      case EditPayload(:final id, :final body, :final editedAt):
+        // Only the author edits, only text, only within the edit window.
+        final message = await db.messageById(id);
+        if (message == null ||
+            message.chatId != chat.peerId ||
+            message.fromMe ||
+            message.kind != MessageKind.text.name ||
+            editedAt < message.sentAt ||
+            editedAt - message.sentAt > editWindow.inMilliseconds + 60000 ||
+            (message.editedAt != null && editedAt <= message.editedAt!)) {
+          return const IncomingOutcome.skipped();
+        }
+        final text = body.trim();
+        if (text.isEmpty) return const IncomingOutcome.skipped();
+        await (db.update(db.messages)..where((m) => m.id.equals(id))).write(
+              MessagesCompanion(
+                body: Value(text.length > maxBodyLength ? text.substring(0, maxBodyLength) : text),
+                editedAt: Value(editedAt),
+              ),
+            );
+        return const IncomingOutcome.skipped();
+
+      case ReactionPayload(:final id, :final emoji, :final at):
+        final message = await db.messageById(id);
+        if (message == null || message.chatId != chat.peerId || message.kind == MessageKind.system.name) {
+          return const IncomingOutcome.skipped();
+        }
+        if (emoji != null && !isReactionEmoji(emoji)) return const IncomingOutcome.skipped();
+        final previous = await db.reactionOf(id, fromMe: false);
+        if (previous != null && at < previous.at) return const IncomingOutcome.skipped();
+        await db.setReaction(id, fromMe: false, emoji: emoji, at: at);
+        return const IncomingOutcome.skipped();
+
+      case TypingPayload(:final at):
+        // Fetched late (the server keeps it a minute): already over.
+        if ((now - at).abs() <= 30000 && chat.accepted && await typingEnabled()) {
+          typing.typing(chat.peerId);
+        }
+        return const IncomingOutcome.skipped();
+
+      case OpenedPayload(ids: final openedIds):
+        for (final chunk in _chunks(openedIds)) {
+          await (db.update(db.messages)
+                ..where((m) =>
+                    m.chatId.equals(chat.peerId) &
+                    m.fromMe.equals(true) &
+                    m.viewOnce.equals(true) &
+                    m.openedAt.isNull() &
+                    m.id.isIn(chunk)))
+              .write(MessagesCompanion(openedAt: Value(now)));
+        }
+        return const IncomingOutcome.skipped();
 
       case ProfilePayload(:final avatarBase64, :final displayName):
         final name = cleanDisplayName(displayName);
@@ -937,14 +1344,25 @@ class MessageService {
     }
   }
 
-  /// Stores one photo part; once all parts are there, joins them, checks the
-  /// hash and stores the photo message.
-  Future<IncomingOutcome> _applyImagePart(Chat chat, ImagePartPayload p, int now) async {
+  /// Stores one part of a photo, voice message or file; once all parts are
+  /// there, joins them, checks the hash and the content, and stores the
+  /// message.
+  Future<IncomingOutcome> _applyMediaPart(Chat chat, MediaPartPayload p, int now) async {
     final wipedBefore = chat.wipedBefore;
     if (wipedBefore != null && p.sentAt <= wipedBefore) return const IncomingOutcome.skipped();
     final expiresAt = _incomingExpiry(p.sentAt, p.ttlSeconds, now);
     if (expiresAt != null && expiresAt <= now) return const IncomingOutcome.skipped();
-    if (p.width <= 0 || p.height <= 0 || p.width > 8192 || p.height > 8192) return const IncomingOutcome.skipped();
+    switch (p.type) {
+      case MediaType.image:
+        if (p.width <= 0 || p.height <= 0 || p.width > 8192 || p.height > 8192) return const IncomingOutcome.skipped();
+      case MediaType.voice:
+        final duration = p.durationMs;
+        if (duration == null || duration <= 0 || duration > maxVoiceDuration.inMilliseconds + 5000) {
+          return const IncomingOutcome.skipped();
+        }
+      case MediaType.file:
+        break;
+    }
     if (await db.messageById(p.id) != null) return const IncomingOutcome.skipped();
 
     final Uint8List data;
@@ -953,7 +1371,7 @@ class MessageService {
     } on FormatException {
       return const IncomingOutcome.skipped();
     }
-    if (data.isEmpty || data.length > ImagePartPayload.partBytes) return const IncomingOutcome.skipped();
+    if (data.isEmpty || data.length > MediaPartPayload.partBytes) return const IncomingOutcome.skipped();
 
     await db.into(db.mediaParts).insert(
           MediaPartsCompanion.insert(
@@ -964,68 +1382,112 @@ class MessageService {
             data: data,
             sentAt: p.sentAt,
             ttlSeconds: Value(p.ttlSeconds),
-            width: p.width,
-            height: p.height,
+            width: p.type == MediaType.image ? p.width : 0,
+            height: p.type == MediaType.image ? p.height : 0,
             sha256: p.sha256,
             replyTo: Value(p.replyTo),
             createdAt: now,
+            mediaType: Value(p.type.name),
+            name: Value(p.type == MediaType.file ? cleanFileName(p.fileName) : null),
+            mime: Value(cleanMime(p.mime)),
+            durationMs: Value(p.type == MediaType.voice ? p.durationMs : null),
+            viewOnce: Value(p.viewOnce),
           ),
           mode: InsertMode.insertOrIgnore,
         );
 
-    final partsQuery = db.select(db.mediaParts)
-      ..where((r) => r.messageId.equals(p.id) & r.chatId.equals(chat.peerId))
-      ..orderBy([(r) => OrderingTerm.asc(r.part)]);
-    final parts = await partsQuery.get();
+    Expression<bool> sameMessage($MediaPartsTable r) => r.messageId.equals(p.id) & r.chatId.equals(chat.peerId);
+
+    // Counting first: joining loads every part, so it happens only once,
+    // when the last one has arrived.
+    final countExpr = db.mediaParts.part.count();
+    final countQuery = db.selectOnly(db.mediaParts)
+      ..addColumns([countExpr])
+      ..where(sameMessage(db.mediaParts));
+    final count = (await countQuery.getSingle()).read(countExpr) ?? 0;
+    if (count < p.total) return const IncomingOutcome.skipped();
+
+    final parts = await (db.select(db.mediaParts)
+          ..where(sameMessage)
+          ..orderBy([(r) => OrderingTerm.asc(r.part)]))
+        .get();
     final first = parts.first;
-    if (parts.length < first.total) return const IncomingOutcome.skipped();
+    Future<void> dropParts() => (db.delete(db.mediaParts)..where(sameMessage)).go();
 
-    Future<void> dropParts() =>
-        (db.delete(db.mediaParts)..where((r) => r.messageId.equals(p.id) & r.chatId.equals(chat.peerId))).go();
-
+    final type = MediaType.parse(first.mediaType) ?? MediaType.image;
     var consistent = parts.length == first.total;
     for (var i = 0; consistent && i < parts.length; i++) {
       final r = parts[i];
-      consistent = r.part == i && r.total == first.total && r.sha256 == first.sha256;
+      consistent = r.part == i &&
+          r.total == first.total &&
+          r.sha256 == first.sha256 &&
+          r.mediaType == first.mediaType &&
+          r.viewOnce == first.viewOnce;
     }
-    final jpeg = Uint8List(parts.fold<int>(0, (sum, r) => sum + r.data.length));
+    final size = parts.fold<int>(0, (sum, r) => sum + r.data.length);
+    if (!consistent || size > type.maxBytes) {
+      await dropParts();
+      return const IncomingOutcome.skipped();
+    }
+    final bytes = Uint8List(size);
     var offset = 0;
     for (final r in parts) {
-      jpeg.setRange(offset, offset + r.data.length, r.data);
+      bytes.setRange(offset, offset + r.data.length, r.data);
       offset += r.data.length;
     }
-    if (!consistent ||
-        !_isJpeg(jpeg) ||
-        sha256.convert(jpeg).hex() != first.sha256 ||
-        // Refuses "decode bombs": the real frame size must be sane (audit M10).
-        !jpegWithinLimits(jpeg)) {
+    final valid = sha256.convert(bytes).hex() == first.sha256 &&
+        switch (type) {
+          // Refuses "decode bombs": the real frame size must be sane (audit M10).
+          MediaType.image => _isJpeg(bytes) && jpegWithinLimits(bytes),
+          MediaType.voice => _isMp4(bytes),
+          MediaType.file => true,
+        };
+    if (!valid) {
       await dropParts();
       return const IncomingOutcome.skipped();
     }
 
+    final viewOnce = type == MediaType.image && first.viewOnce;
+    var expiry = _incomingExpiry(first.sentAt, first.ttlSeconds, now);
+    if (viewOnce) expiry = min(expiry ?? now + viewOnceKeptFor.inMilliseconds, now + viewOnceKeptFor.inMilliseconds);
     await db.into(db.messages).insert(
           MessagesCompanion.insert(
             id: p.id,
             chatId: chat.peerId,
             fromMe: false,
-            kind: MessageKind.image.name,
-            body: '',
+            kind: _kindOf(type).name,
+            body: type == MediaType.file ? (first.name ?? 'file') : '',
             sentAt: first.sentAt,
             localAt: now,
-            expiresAt: Value(_incomingExpiry(first.sentAt, first.ttlSeconds, now)),
+            expiresAt: Value(expiry),
             status: MessageStatus.received.name,
             replyTo: Value(first.replyTo),
+            viewOnce: Value(viewOnce),
           ),
         );
     await db.into(db.media).insert(
-          MediaCompanion.insert(messageId: p.id, bytes: jpeg, width: first.width, height: first.height),
+          MediaCompanion.insert(
+            messageId: p.id,
+            bytes: bytes,
+            width: first.width,
+            height: first.height,
+            name: Value(first.name),
+            mime: Value(first.mime),
+            durationMs: Value(first.durationMs),
+            size: Value(size),
+          ),
         );
     await dropParts();
     await db.touchChat(chat.peerId, now);
+    typing.clear(chat.peerId);
     return IncomingOutcome.delivered(chat.peerId, p.id);
   }
 
   static bool _isJpeg(List<int> bytes) => bytes.length > 3 && bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF;
+
+  /// An ISO base media file (MPEG-4 / M4A): a 'ftyp' box comes first.
+  static bool _isMp4(List<int> bytes) =>
+      bytes.length > 12 && bytes[4] == 0x66 && bytes[5] == 0x74 && bytes[6] == 0x79 && bytes[7] == 0x70;
 
   static Iterable<List<String>> _chunks(List<String> items) sync* {
     for (var i = 0; i < items.length; i += _idsPerEnvelope) {

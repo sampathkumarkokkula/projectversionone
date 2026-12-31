@@ -6,15 +6,22 @@ import 'package:flutter/material.dart';
 /// "share": photos stay inside BVM's encrypted storage (and screenshots are
 /// blocked).
 class PhotoViewer extends StatelessWidget {
-  const PhotoViewer({super.key, required this.bytes});
+  const PhotoViewer({super.key, required this.bytes, this.title});
 
   final Uint8List bytes;
+
+  /// Shown in the app bar (for example for a view-once photo).
+  final String? title;
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.black,
-      appBar: AppBar(backgroundColor: Colors.black, foregroundColor: Colors.white),
+      appBar: AppBar(
+        backgroundColor: Colors.black,
+        foregroundColor: Colors.white,
+        title: title == null ? null : Text(title!),
+      ),
       body: Center(
         child: InteractiveViewer(
           maxScale: 5,

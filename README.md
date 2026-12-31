@@ -1,7 +1,7 @@
 # BVM
 
-Privacy-first 1-to-1 messenger for text and photos. Android first, Flutter
-codebase reusable for iOS.
+Privacy-first 1-to-1 messenger for text, photos, voice messages, files and
+shared locations. Android first, Flutter codebase reusable for iOS.
 
 Status: **milestone M1 (release APK), feature update v2**. See
 [SECURITY.md](SECURITY.md) for the security model and its limits, and
@@ -17,11 +17,20 @@ Status: **milestone M1 (release APK), feature update v2**. See
 | Reply to a message | **Swipe the message to the right** (yours or theirs), or long-press > Reply. Only the id of the original travels, never a copy of its text, so a reply cannot keep an expired message alive. If the original is gone the quote says "Message no longer available". |
 | Delete a message | Long-press > Delete for me (this phone), or Delete for everyone (your own messages; an encrypted delete command removes it from the other phone too). |
 | Copy text | Long-press > Copy text. |
+| Voice messages | Microphone button (shown while the text field is empty): tap to record, then Send or the bin. Mono AAC at 32 kbit/s (about 240 KB a minute), at most 5 minutes. The recorder's temporary file is read and deleted at once; playback streams from memory, no decrypted copy on disk. Sent in encrypted parts like photos. Recording and playback stop when BVM goes to the background. |
+| Files (PDF, documents, ...) | Paperclip > File, up to 5 MB, through the system file picker (no storage permission). Sent as is, in encrypted parts like photos; the name is cleaned (no folders, no control or direction characters). Tap a file to **Open** it in another app (a temporary decrypted copy in BVM's private cache, read-only for that app, deleted when BVM starts or locks) or **Save to phone** (outside BVM's protection). The app that opens it is chosen from the file extension, never from what the sender claims. |
+| View-once photos | Paperclip > View-once photo. Not kept on the sender's phone. The recipient taps to open it once; it is deleted in the same step and the sender sees "Opened". Unopened ones are deleted after 14 days. Cannot be forwarded. |
+| Share location | Paperclip > Location: the current position, read once in the foreground and confirmed before sending. Only the coordinates travel (encrypted); no map is loaded in BVM. "Open in maps" hands them to a maps app (or OpenStreetMap in the browser if there is none). |
+| Edit a message | Long-press > Edit, for your own text messages up to **15 minutes** after sending (notes in Saved Messages at any time). An encrypted edit command updates the other phone; both show "edited". The other phone accepts edits only from the author and only within the window. |
+| Reactions | Long-press > one of the quick emojis, or + for more. One reaction per person and message; tap the same emoji again (or your reaction under the bubble) to remove it. Encrypted, travel as receipts. |
+| Forward | Long-press > Forward, to any accepted chat or Saved Messages. A new copy is sent; there is no "forwarded from" label. |
+| Typing indicator | "typing…" under the name (and in the chat list) while the other person writes. At most one encrypted signal every 5 seconds, only for accepted chats, never stored, expires on the server within a minute. Settings > Privacy > Typing indicator turns it off both ways. |
+| Invite a friend | Chat list (person icon) or Settings: opens the share sheet with your username and the download link (`INVITE_URL` in `.env`, else the website from `WEBSITE_REPO`). No contacts are read. |
 | Saved Messages (You) | A personal notes chat pinned at the top of the chat list (its id is your own user id). Text and photos saved there stay in this phone's encrypted database and are **never sent anywhere**, not even to the server; no timer, no receipts. It is not backed up (like all chat history) and, in the free version, cannot be selected for the secondary password (planned for a paid plan). |
-| Message search | Search icon in the chat list (all chats) or in a chat (that chat only). Runs only on the phone, over text messages; tap a result to jump to the message. |
+| Message search | Search icon in the chat list (all chats) or in a chat (that chat only). Runs only on the phone, over text messages and file names; tap a result to jump to the message. |
 | Delivery and read receipts | ✓ sent, ✓✓ delivered, blue ✓✓ read. Not sent for message requests. |
 | Offline queue | Messages written offline are encrypted at once and sent when the connection is back. |
-| Bounded server storage | Undelivered data per recipient is capped at 10 MB (3 MB from any one sender). When someone's inbox is full because they haven't opened BVM, new messages wait encrypted in the **sender's** outbox (shown with the clock icon) and go out automatically once there is room. Receipts expire after 3 days, photos after 7, text after 30; everything waiting for a phone that hasn't connected for 30 days is deleted. |
+| Bounded server storage | Undelivered data per recipient is capped at 25 MB (12 MB from any one sender; v8 raised these from 10 / 3 MB so one 5 MB file, about 9 MB once encrypted, fits). When someone's inbox is full because they haven't opened BVM, new messages wait encrypted in the **sender's** outbox (shown with the clock icon) and go out automatically once there is room. Receipts expire after 3 days, photos after 7, text after 30; everything waiting for a phone that hasn't connected for 30 days is deleted. |
 
 ### Profile
 | Feature | How it works |

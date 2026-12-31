@@ -97,11 +97,23 @@ class Messages extends Table {
   /// Id of the message this one replies to (schema v2).
   TextColumn get replyTo => text().nullable()();
 
+  // ---- schema v6 ----
+
+  /// Sender's clock at the last edit; null = never edited.
+  IntColumn get editedAt => integer().nullable()();
+
+  /// A photo the recipient can open once.
+  BoolColumn get viewOnce => boolean().withDefault(const Constant(false))();
+
+  /// When a view-once photo was opened (its picture is gone from then on).
+  IntColumn get openedAt => integer().nullable()();
+
   @override
   Set<Column<Object>> get primaryKey => {id};
 }
 
-/// JPEG bytes of a photo message. Deleted together with its message.
+/// Content of a photo, voice or file message. Deleted together with its
+/// message.
 @DataClassName('MediaItem')
 class Media extends Table {
   TextColumn get messageId => text().references(Messages, #id, onDelete: KeyAction.cascade)();
@@ -109,11 +121,20 @@ class Media extends Table {
   IntColumn get width => integer()();
   IntColumn get height => integer()();
 
+  // ---- schema v6 ----
+
+  /// File name and MIME type (files), voice length (voice), byte count.
+  TextColumn get name => text().nullable()();
+  TextColumn get mime => text().nullable()();
+  IntColumn get durationMs => integer().nullable()();
+  IntColumn get size => integer().withDefault(const Constant(0))();
+
   @override
   Set<Column<Object>> get primaryKey => {messageId};
 }
 
-/// Parts of an incoming photo until all of them have arrived.
+/// Parts of an incoming photo, voice message or file until all of them have
+/// arrived.
 class MediaParts extends Table {
   TextColumn get messageId => text()();
   IntColumn get part => integer()();
@@ -128,8 +149,47 @@ class MediaParts extends Table {
   TextColumn get replyTo => text().nullable()();
   IntColumn get createdAt => integer()();
 
+  // ---- schema v6 ----
+
+  /// MediaType name.
+  TextColumn get mediaType => text().withDefault(const Constant('image'))();
+  TextColumn get name => text().nullable()();
+  TextColumn get mime => text().nullable()();
+  IntColumn get durationMs => integer().nullable()();
+  BoolColumn get viewOnce => boolean().withDefault(const Constant(false))();
+
   @override
   Set<Column<Object>> get primaryKey => {messageId, part};
+}
+
+/// Emoji reactions: at most one per person and message (schema v6).
+class Reactions extends Table {
+  TextColumn get messageId => text().references(Messages, #id, onDelete: KeyAction.cascade)();
+  BoolColumn get fromMe => boolean()();
+  TextColumn get emoji => text()();
+  IntColumn get at => integer()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {messageId, fromMe};
+}
+
+/// Everything about a media message except its bytes (for list rendering).
+class MediaInfo {
+  const MediaInfo({
+    required this.width,
+    required this.height,
+    required this.size,
+    this.name,
+    this.mime,
+    this.durationMs,
+  });
+
+  final int width;
+  final int height;
+  final int size;
+  final String? name;
+  final String? mime;
+  final int? durationMs;
 }
 
 /// Profile pictures: own one under [selfAvatarId], peers' ones under their id.
@@ -284,13 +344,14 @@ class SearchHit {
     PendingDeletes,
     ProcessedEnvelopes,
     KeyValues,
+    Reactions,
   ],
 )
 class AppDatabase extends _$AppDatabase implements LocalSettings {
   AppDatabase(super.executor);
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -319,6 +380,21 @@ class AppDatabase extends _$AppDatabase implements LocalSettings {
           if (from < 5) {
             await m.addColumn(chats, chats.clearedAt);
             await m.addColumn(chats, chats.keyChangedAt);
+          }
+          if (from < 6) {
+            await m.addColumn(messages, messages.editedAt);
+            await m.addColumn(messages, messages.viewOnce);
+            await m.addColumn(messages, messages.openedAt);
+            await m.addColumn(media, media.name);
+            await m.addColumn(media, media.mime);
+            await m.addColumn(media, media.durationMs);
+            await m.addColumn(media, media.size);
+            await m.addColumn(mediaParts, mediaParts.mediaType);
+            await m.addColumn(mediaParts, mediaParts.name);
+            await m.addColumn(mediaParts, mediaParts.mime);
+            await m.addColumn(mediaParts, mediaParts.durationMs);
+            await m.addColumn(mediaParts, mediaParts.viewOnce);
+            await m.createTable(reactions);
           }
         },
         beforeOpen: (details) async {
@@ -456,12 +532,13 @@ class AppDatabase extends _$AppDatabase implements LocalSettings {
   Future<Message?> messageById(String id) =>
       (select(messages)..where((m) => m.id.equals(id))).getSingleOrNull();
 
-  /// Text messages containing [query] (case-insensitive for ASCII), newest
-  /// first, optionally within one chat. Expired messages are excluded.
+  /// Text messages (and file names) containing [query] (case-insensitive for
+  /// ASCII), newest first, optionally within one chat. Expired messages are
+  /// excluded.
   Future<List<SearchHit>> searchMessages(String query, {String? chatId, required int now, int limit = 100}) {
     final escaped = query.replaceAll(r'\', r'\\').replaceAll('%', r'\%').replaceAll('_', r'\_');
     final q = select(messages).join([innerJoin(chats, chats.peerId.equalsExp(messages.chatId))])
-      ..where(messages.kind.equals(MessageKind.text.name) &
+      ..where(messages.kind.isIn([MessageKind.text.name, MessageKind.file.name]) &
           messages.body.like('%$escaped%', escapeChar: r'\') &
           (messages.expiresAt.isNull() | messages.expiresAt.isBiggerThanValue(now)) &
           (chats.clearedAt.isNull() | messages.localAt.isBiggerThan(chats.clearedAt)))
@@ -479,6 +556,54 @@ class AppDatabase extends _$AppDatabase implements LocalSettings {
 
   Future<MediaItem?> mediaOf(String messageId) =>
       (select(media)..where((m) => m.messageId.equals(messageId))).getSingleOrNull();
+
+  /// Size, name and length of a media message without loading its bytes.
+  Future<MediaInfo?> mediaInfoOf(String messageId) async {
+    final query = selectOnly(media)
+      ..addColumns([media.width, media.height, media.size, media.name, media.mime, media.durationMs])
+      ..where(media.messageId.equals(messageId));
+    final row = await query.getSingleOrNull();
+    if (row == null) return null;
+    return MediaInfo(
+      width: row.read(media.width) ?? 0,
+      height: row.read(media.height) ?? 0,
+      size: row.read(media.size) ?? 0,
+      name: row.read(media.name),
+      mime: row.read(media.mime),
+      durationMs: row.read(media.durationMs),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Reactions
+  // ---------------------------------------------------------------------------
+
+  /// Reactions in one chat, by message id.
+  Stream<Map<String, List<Reaction>>> watchReactions(String chatId) {
+    final query = select(reactions).join([innerJoin(messages, messages.id.equalsExp(reactions.messageId))])
+      ..where(messages.chatId.equals(chatId))
+      ..orderBy([OrderingTerm.asc(reactions.at)]);
+    return query.watch().map((rows) {
+      final out = <String, List<Reaction>>{};
+      for (final row in rows) {
+        final r = row.readTable(reactions);
+        out.putIfAbsent(r.messageId, () => []).add(r);
+      }
+      return out;
+    });
+  }
+
+  Future<void> setReaction(String messageId, {required bool fromMe, required String? emoji, required int at}) {
+    if (emoji == null) {
+      return (delete(reactions)..where((r) => r.messageId.equals(messageId) & r.fromMe.equals(fromMe))).go();
+    }
+    return into(reactions).insertOnConflictUpdate(
+      ReactionsCompanion.insert(messageId: messageId, fromMe: fromMe, emoji: emoji, at: at),
+    );
+  }
+
+  Future<Reaction?> reactionOf(String messageId, {required bool fromMe}) =>
+      (select(reactions)..where((r) => r.messageId.equals(messageId) & r.fromMe.equals(fromMe))).getSingleOrNull();
 
   Stream<Uint8List?> watchAvatar(String ownerId) => (select(avatars)..where((a) => a.ownerId.equals(ownerId)))
       .watchSingleOrNull()

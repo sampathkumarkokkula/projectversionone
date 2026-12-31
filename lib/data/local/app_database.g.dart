@@ -1208,6 +1208,43 @@ class $MessagesTable extends Messages with TableInfo<$MessagesTable, Message> {
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _editedAtMeta = const VerificationMeta(
+    'editedAt',
+  );
+  @override
+  late final GeneratedColumn<int> editedAt = GeneratedColumn<int>(
+    'edited_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _viewOnceMeta = const VerificationMeta(
+    'viewOnce',
+  );
+  @override
+  late final GeneratedColumn<bool> viewOnce = GeneratedColumn<bool>(
+    'view_once',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("view_once" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _openedAtMeta = const VerificationMeta(
+    'openedAt',
+  );
+  @override
+  late final GeneratedColumn<int> openedAt = GeneratedColumn<int>(
+    'opened_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -1220,6 +1257,9 @@ class $MessagesTable extends Messages with TableInfo<$MessagesTable, Message> {
     expiresAt,
     status,
     replyTo,
+    editedAt,
+    viewOnce,
+    openedAt,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1306,6 +1346,24 @@ class $MessagesTable extends Messages with TableInfo<$MessagesTable, Message> {
         replyTo.isAcceptableOrUnknown(data['reply_to']!, _replyToMeta),
       );
     }
+    if (data.containsKey('edited_at')) {
+      context.handle(
+        _editedAtMeta,
+        editedAt.isAcceptableOrUnknown(data['edited_at']!, _editedAtMeta),
+      );
+    }
+    if (data.containsKey('view_once')) {
+      context.handle(
+        _viewOnceMeta,
+        viewOnce.isAcceptableOrUnknown(data['view_once']!, _viewOnceMeta),
+      );
+    }
+    if (data.containsKey('opened_at')) {
+      context.handle(
+        _openedAtMeta,
+        openedAt.isAcceptableOrUnknown(data['opened_at']!, _openedAtMeta),
+      );
+    }
     return context;
   }
 
@@ -1355,6 +1413,18 @@ class $MessagesTable extends Messages with TableInfo<$MessagesTable, Message> {
         DriftSqlType.string,
         data['${effectivePrefix}reply_to'],
       ),
+      editedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}edited_at'],
+      ),
+      viewOnce: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}view_once'],
+      )!,
+      openedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}opened_at'],
+      ),
     );
   }
 
@@ -1387,6 +1457,15 @@ class Message extends DataClass implements Insertable<Message> {
 
   /// Id of the message this one replies to (schema v2).
   final String? replyTo;
+
+  /// Sender's clock at the last edit; null = never edited.
+  final int? editedAt;
+
+  /// A photo the recipient can open once.
+  final bool viewOnce;
+
+  /// When a view-once photo was opened (its picture is gone from then on).
+  final int? openedAt;
   const Message({
     required this.id,
     required this.chatId,
@@ -1398,6 +1477,9 @@ class Message extends DataClass implements Insertable<Message> {
     this.expiresAt,
     required this.status,
     this.replyTo,
+    this.editedAt,
+    required this.viewOnce,
+    this.openedAt,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1415,6 +1497,13 @@ class Message extends DataClass implements Insertable<Message> {
     map['status'] = Variable<String>(status);
     if (!nullToAbsent || replyTo != null) {
       map['reply_to'] = Variable<String>(replyTo);
+    }
+    if (!nullToAbsent || editedAt != null) {
+      map['edited_at'] = Variable<int>(editedAt);
+    }
+    map['view_once'] = Variable<bool>(viewOnce);
+    if (!nullToAbsent || openedAt != null) {
+      map['opened_at'] = Variable<int>(openedAt);
     }
     return map;
   }
@@ -1435,6 +1524,13 @@ class Message extends DataClass implements Insertable<Message> {
       replyTo: replyTo == null && nullToAbsent
           ? const Value.absent()
           : Value(replyTo),
+      editedAt: editedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(editedAt),
+      viewOnce: Value(viewOnce),
+      openedAt: openedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(openedAt),
     );
   }
 
@@ -1454,6 +1550,9 @@ class Message extends DataClass implements Insertable<Message> {
       expiresAt: serializer.fromJson<int?>(json['expiresAt']),
       status: serializer.fromJson<String>(json['status']),
       replyTo: serializer.fromJson<String?>(json['replyTo']),
+      editedAt: serializer.fromJson<int?>(json['editedAt']),
+      viewOnce: serializer.fromJson<bool>(json['viewOnce']),
+      openedAt: serializer.fromJson<int?>(json['openedAt']),
     );
   }
   @override
@@ -1470,6 +1569,9 @@ class Message extends DataClass implements Insertable<Message> {
       'expiresAt': serializer.toJson<int?>(expiresAt),
       'status': serializer.toJson<String>(status),
       'replyTo': serializer.toJson<String?>(replyTo),
+      'editedAt': serializer.toJson<int?>(editedAt),
+      'viewOnce': serializer.toJson<bool>(viewOnce),
+      'openedAt': serializer.toJson<int?>(openedAt),
     };
   }
 
@@ -1484,6 +1586,9 @@ class Message extends DataClass implements Insertable<Message> {
     Value<int?> expiresAt = const Value.absent(),
     String? status,
     Value<String?> replyTo = const Value.absent(),
+    Value<int?> editedAt = const Value.absent(),
+    bool? viewOnce,
+    Value<int?> openedAt = const Value.absent(),
   }) => Message(
     id: id ?? this.id,
     chatId: chatId ?? this.chatId,
@@ -1495,6 +1600,9 @@ class Message extends DataClass implements Insertable<Message> {
     expiresAt: expiresAt.present ? expiresAt.value : this.expiresAt,
     status: status ?? this.status,
     replyTo: replyTo.present ? replyTo.value : this.replyTo,
+    editedAt: editedAt.present ? editedAt.value : this.editedAt,
+    viewOnce: viewOnce ?? this.viewOnce,
+    openedAt: openedAt.present ? openedAt.value : this.openedAt,
   );
   Message copyWithCompanion(MessagesCompanion data) {
     return Message(
@@ -1508,6 +1616,9 @@ class Message extends DataClass implements Insertable<Message> {
       expiresAt: data.expiresAt.present ? data.expiresAt.value : this.expiresAt,
       status: data.status.present ? data.status.value : this.status,
       replyTo: data.replyTo.present ? data.replyTo.value : this.replyTo,
+      editedAt: data.editedAt.present ? data.editedAt.value : this.editedAt,
+      viewOnce: data.viewOnce.present ? data.viewOnce.value : this.viewOnce,
+      openedAt: data.openedAt.present ? data.openedAt.value : this.openedAt,
     );
   }
 
@@ -1523,7 +1634,10 @@ class Message extends DataClass implements Insertable<Message> {
           ..write('localAt: $localAt, ')
           ..write('expiresAt: $expiresAt, ')
           ..write('status: $status, ')
-          ..write('replyTo: $replyTo')
+          ..write('replyTo: $replyTo, ')
+          ..write('editedAt: $editedAt, ')
+          ..write('viewOnce: $viewOnce, ')
+          ..write('openedAt: $openedAt')
           ..write(')'))
         .toString();
   }
@@ -1540,6 +1654,9 @@ class Message extends DataClass implements Insertable<Message> {
     expiresAt,
     status,
     replyTo,
+    editedAt,
+    viewOnce,
+    openedAt,
   );
   @override
   bool operator ==(Object other) =>
@@ -1554,7 +1671,10 @@ class Message extends DataClass implements Insertable<Message> {
           other.localAt == this.localAt &&
           other.expiresAt == this.expiresAt &&
           other.status == this.status &&
-          other.replyTo == this.replyTo);
+          other.replyTo == this.replyTo &&
+          other.editedAt == this.editedAt &&
+          other.viewOnce == this.viewOnce &&
+          other.openedAt == this.openedAt);
 }
 
 class MessagesCompanion extends UpdateCompanion<Message> {
@@ -1568,6 +1688,9 @@ class MessagesCompanion extends UpdateCompanion<Message> {
   final Value<int?> expiresAt;
   final Value<String> status;
   final Value<String?> replyTo;
+  final Value<int?> editedAt;
+  final Value<bool> viewOnce;
+  final Value<int?> openedAt;
   final Value<int> rowid;
   const MessagesCompanion({
     this.id = const Value.absent(),
@@ -1580,6 +1703,9 @@ class MessagesCompanion extends UpdateCompanion<Message> {
     this.expiresAt = const Value.absent(),
     this.status = const Value.absent(),
     this.replyTo = const Value.absent(),
+    this.editedAt = const Value.absent(),
+    this.viewOnce = const Value.absent(),
+    this.openedAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   MessagesCompanion.insert({
@@ -1593,6 +1719,9 @@ class MessagesCompanion extends UpdateCompanion<Message> {
     this.expiresAt = const Value.absent(),
     required String status,
     this.replyTo = const Value.absent(),
+    this.editedAt = const Value.absent(),
+    this.viewOnce = const Value.absent(),
+    this.openedAt = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        chatId = Value(chatId),
@@ -1613,6 +1742,9 @@ class MessagesCompanion extends UpdateCompanion<Message> {
     Expression<int>? expiresAt,
     Expression<String>? status,
     Expression<String>? replyTo,
+    Expression<int>? editedAt,
+    Expression<bool>? viewOnce,
+    Expression<int>? openedAt,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -1626,6 +1758,9 @@ class MessagesCompanion extends UpdateCompanion<Message> {
       if (expiresAt != null) 'expires_at': expiresAt,
       if (status != null) 'status': status,
       if (replyTo != null) 'reply_to': replyTo,
+      if (editedAt != null) 'edited_at': editedAt,
+      if (viewOnce != null) 'view_once': viewOnce,
+      if (openedAt != null) 'opened_at': openedAt,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -1641,6 +1776,9 @@ class MessagesCompanion extends UpdateCompanion<Message> {
     Value<int?>? expiresAt,
     Value<String>? status,
     Value<String?>? replyTo,
+    Value<int?>? editedAt,
+    Value<bool>? viewOnce,
+    Value<int?>? openedAt,
     Value<int>? rowid,
   }) {
     return MessagesCompanion(
@@ -1654,6 +1792,9 @@ class MessagesCompanion extends UpdateCompanion<Message> {
       expiresAt: expiresAt ?? this.expiresAt,
       status: status ?? this.status,
       replyTo: replyTo ?? this.replyTo,
+      editedAt: editedAt ?? this.editedAt,
+      viewOnce: viewOnce ?? this.viewOnce,
+      openedAt: openedAt ?? this.openedAt,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -1691,6 +1832,15 @@ class MessagesCompanion extends UpdateCompanion<Message> {
     if (replyTo.present) {
       map['reply_to'] = Variable<String>(replyTo.value);
     }
+    if (editedAt.present) {
+      map['edited_at'] = Variable<int>(editedAt.value);
+    }
+    if (viewOnce.present) {
+      map['view_once'] = Variable<bool>(viewOnce.value);
+    }
+    if (openedAt.present) {
+      map['opened_at'] = Variable<int>(openedAt.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -1710,6 +1860,9 @@ class MessagesCompanion extends UpdateCompanion<Message> {
           ..write('expiresAt: $expiresAt, ')
           ..write('status: $status, ')
           ..write('replyTo: $replyTo, ')
+          ..write('editedAt: $editedAt, ')
+          ..write('viewOnce: $viewOnce, ')
+          ..write('openedAt: $openedAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -1762,8 +1915,56 @@ class $MediaTable extends Media with TableInfo<$MediaTable, MediaItem> {
     type: DriftSqlType.int,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
   @override
-  List<GeneratedColumn> get $columns => [messageId, bytes, width, height];
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _mimeMeta = const VerificationMeta('mime');
+  @override
+  late final GeneratedColumn<String> mime = GeneratedColumn<String>(
+    'mime',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _durationMsMeta = const VerificationMeta(
+    'durationMs',
+  );
+  @override
+  late final GeneratedColumn<int> durationMs = GeneratedColumn<int>(
+    'duration_ms',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _sizeMeta = const VerificationMeta('size');
+  @override
+  late final GeneratedColumn<int> size = GeneratedColumn<int>(
+    'size',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    messageId,
+    bytes,
+    width,
+    height,
+    name,
+    mime,
+    durationMs,
+    size,
+  ];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -1808,6 +2009,30 @@ class $MediaTable extends Media with TableInfo<$MediaTable, MediaItem> {
     } else if (isInserting) {
       context.missing(_heightMeta);
     }
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    }
+    if (data.containsKey('mime')) {
+      context.handle(
+        _mimeMeta,
+        mime.isAcceptableOrUnknown(data['mime']!, _mimeMeta),
+      );
+    }
+    if (data.containsKey('duration_ms')) {
+      context.handle(
+        _durationMsMeta,
+        durationMs.isAcceptableOrUnknown(data['duration_ms']!, _durationMsMeta),
+      );
+    }
+    if (data.containsKey('size')) {
+      context.handle(
+        _sizeMeta,
+        size.isAcceptableOrUnknown(data['size']!, _sizeMeta),
+      );
+    }
     return context;
   }
 
@@ -1833,6 +2058,22 @@ class $MediaTable extends Media with TableInfo<$MediaTable, MediaItem> {
         DriftSqlType.int,
         data['${effectivePrefix}height'],
       )!,
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      ),
+      mime: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}mime'],
+      ),
+      durationMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}duration_ms'],
+      ),
+      size: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}size'],
+      )!,
     );
   }
 
@@ -1847,11 +2088,21 @@ class MediaItem extends DataClass implements Insertable<MediaItem> {
   final Uint8List bytes;
   final int width;
   final int height;
+
+  /// File name and MIME type (files), voice length (voice), byte count.
+  final String? name;
+  final String? mime;
+  final int? durationMs;
+  final int size;
   const MediaItem({
     required this.messageId,
     required this.bytes,
     required this.width,
     required this.height,
+    this.name,
+    this.mime,
+    this.durationMs,
+    required this.size,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1860,6 +2111,16 @@ class MediaItem extends DataClass implements Insertable<MediaItem> {
     map['bytes'] = Variable<Uint8List>(bytes);
     map['width'] = Variable<int>(width);
     map['height'] = Variable<int>(height);
+    if (!nullToAbsent || name != null) {
+      map['name'] = Variable<String>(name);
+    }
+    if (!nullToAbsent || mime != null) {
+      map['mime'] = Variable<String>(mime);
+    }
+    if (!nullToAbsent || durationMs != null) {
+      map['duration_ms'] = Variable<int>(durationMs);
+    }
+    map['size'] = Variable<int>(size);
     return map;
   }
 
@@ -1869,6 +2130,12 @@ class MediaItem extends DataClass implements Insertable<MediaItem> {
       bytes: Value(bytes),
       width: Value(width),
       height: Value(height),
+      name: name == null && nullToAbsent ? const Value.absent() : Value(name),
+      mime: mime == null && nullToAbsent ? const Value.absent() : Value(mime),
+      durationMs: durationMs == null && nullToAbsent
+          ? const Value.absent()
+          : Value(durationMs),
+      size: Value(size),
     );
   }
 
@@ -1882,6 +2149,10 @@ class MediaItem extends DataClass implements Insertable<MediaItem> {
       bytes: serializer.fromJson<Uint8List>(json['bytes']),
       width: serializer.fromJson<int>(json['width']),
       height: serializer.fromJson<int>(json['height']),
+      name: serializer.fromJson<String?>(json['name']),
+      mime: serializer.fromJson<String?>(json['mime']),
+      durationMs: serializer.fromJson<int?>(json['durationMs']),
+      size: serializer.fromJson<int>(json['size']),
     );
   }
   @override
@@ -1892,6 +2163,10 @@ class MediaItem extends DataClass implements Insertable<MediaItem> {
       'bytes': serializer.toJson<Uint8List>(bytes),
       'width': serializer.toJson<int>(width),
       'height': serializer.toJson<int>(height),
+      'name': serializer.toJson<String?>(name),
+      'mime': serializer.toJson<String?>(mime),
+      'durationMs': serializer.toJson<int?>(durationMs),
+      'size': serializer.toJson<int>(size),
     };
   }
 
@@ -1900,11 +2175,19 @@ class MediaItem extends DataClass implements Insertable<MediaItem> {
     Uint8List? bytes,
     int? width,
     int? height,
+    Value<String?> name = const Value.absent(),
+    Value<String?> mime = const Value.absent(),
+    Value<int?> durationMs = const Value.absent(),
+    int? size,
   }) => MediaItem(
     messageId: messageId ?? this.messageId,
     bytes: bytes ?? this.bytes,
     width: width ?? this.width,
     height: height ?? this.height,
+    name: name.present ? name.value : this.name,
+    mime: mime.present ? mime.value : this.mime,
+    durationMs: durationMs.present ? durationMs.value : this.durationMs,
+    size: size ?? this.size,
   );
   MediaItem copyWithCompanion(MediaCompanion data) {
     return MediaItem(
@@ -1912,6 +2195,12 @@ class MediaItem extends DataClass implements Insertable<MediaItem> {
       bytes: data.bytes.present ? data.bytes.value : this.bytes,
       width: data.width.present ? data.width.value : this.width,
       height: data.height.present ? data.height.value : this.height,
+      name: data.name.present ? data.name.value : this.name,
+      mime: data.mime.present ? data.mime.value : this.mime,
+      durationMs: data.durationMs.present
+          ? data.durationMs.value
+          : this.durationMs,
+      size: data.size.present ? data.size.value : this.size,
     );
   }
 
@@ -1921,14 +2210,26 @@ class MediaItem extends DataClass implements Insertable<MediaItem> {
           ..write('messageId: $messageId, ')
           ..write('bytes: $bytes, ')
           ..write('width: $width, ')
-          ..write('height: $height')
+          ..write('height: $height, ')
+          ..write('name: $name, ')
+          ..write('mime: $mime, ')
+          ..write('durationMs: $durationMs, ')
+          ..write('size: $size')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode =>
-      Object.hash(messageId, $driftBlobEquality.hash(bytes), width, height);
+  int get hashCode => Object.hash(
+    messageId,
+    $driftBlobEquality.hash(bytes),
+    width,
+    height,
+    name,
+    mime,
+    durationMs,
+    size,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -1936,7 +2237,11 @@ class MediaItem extends DataClass implements Insertable<MediaItem> {
           other.messageId == this.messageId &&
           $driftBlobEquality.equals(other.bytes, this.bytes) &&
           other.width == this.width &&
-          other.height == this.height);
+          other.height == this.height &&
+          other.name == this.name &&
+          other.mime == this.mime &&
+          other.durationMs == this.durationMs &&
+          other.size == this.size);
 }
 
 class MediaCompanion extends UpdateCompanion<MediaItem> {
@@ -1944,12 +2249,20 @@ class MediaCompanion extends UpdateCompanion<MediaItem> {
   final Value<Uint8List> bytes;
   final Value<int> width;
   final Value<int> height;
+  final Value<String?> name;
+  final Value<String?> mime;
+  final Value<int?> durationMs;
+  final Value<int> size;
   final Value<int> rowid;
   const MediaCompanion({
     this.messageId = const Value.absent(),
     this.bytes = const Value.absent(),
     this.width = const Value.absent(),
     this.height = const Value.absent(),
+    this.name = const Value.absent(),
+    this.mime = const Value.absent(),
+    this.durationMs = const Value.absent(),
+    this.size = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   MediaCompanion.insert({
@@ -1957,6 +2270,10 @@ class MediaCompanion extends UpdateCompanion<MediaItem> {
     required Uint8List bytes,
     required int width,
     required int height,
+    this.name = const Value.absent(),
+    this.mime = const Value.absent(),
+    this.durationMs = const Value.absent(),
+    this.size = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : messageId = Value(messageId),
        bytes = Value(bytes),
@@ -1967,6 +2284,10 @@ class MediaCompanion extends UpdateCompanion<MediaItem> {
     Expression<Uint8List>? bytes,
     Expression<int>? width,
     Expression<int>? height,
+    Expression<String>? name,
+    Expression<String>? mime,
+    Expression<int>? durationMs,
+    Expression<int>? size,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -1974,6 +2295,10 @@ class MediaCompanion extends UpdateCompanion<MediaItem> {
       if (bytes != null) 'bytes': bytes,
       if (width != null) 'width': width,
       if (height != null) 'height': height,
+      if (name != null) 'name': name,
+      if (mime != null) 'mime': mime,
+      if (durationMs != null) 'duration_ms': durationMs,
+      if (size != null) 'size': size,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -1983,6 +2308,10 @@ class MediaCompanion extends UpdateCompanion<MediaItem> {
     Value<Uint8List>? bytes,
     Value<int>? width,
     Value<int>? height,
+    Value<String?>? name,
+    Value<String?>? mime,
+    Value<int?>? durationMs,
+    Value<int>? size,
     Value<int>? rowid,
   }) {
     return MediaCompanion(
@@ -1990,6 +2319,10 @@ class MediaCompanion extends UpdateCompanion<MediaItem> {
       bytes: bytes ?? this.bytes,
       width: width ?? this.width,
       height: height ?? this.height,
+      name: name ?? this.name,
+      mime: mime ?? this.mime,
+      durationMs: durationMs ?? this.durationMs,
+      size: size ?? this.size,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -2009,6 +2342,18 @@ class MediaCompanion extends UpdateCompanion<MediaItem> {
     if (height.present) {
       map['height'] = Variable<int>(height.value);
     }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (mime.present) {
+      map['mime'] = Variable<String>(mime.value);
+    }
+    if (durationMs.present) {
+      map['duration_ms'] = Variable<int>(durationMs.value);
+    }
+    if (size.present) {
+      map['size'] = Variable<int>(size.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -2022,6 +2367,10 @@ class MediaCompanion extends UpdateCompanion<MediaItem> {
           ..write('bytes: $bytes, ')
           ..write('width: $width, ')
           ..write('height: $height, ')
+          ..write('name: $name, ')
+          ..write('mime: $mime, ')
+          ..write('durationMs: $durationMs, ')
+          ..write('size: $size, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -2150,6 +2499,62 @@ class $MediaPartsTable extends MediaParts
     type: DriftSqlType.int,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _mediaTypeMeta = const VerificationMeta(
+    'mediaType',
+  );
+  @override
+  late final GeneratedColumn<String> mediaType = GeneratedColumn<String>(
+    'media_type',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('image'),
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _mimeMeta = const VerificationMeta('mime');
+  @override
+  late final GeneratedColumn<String> mime = GeneratedColumn<String>(
+    'mime',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _durationMsMeta = const VerificationMeta(
+    'durationMs',
+  );
+  @override
+  late final GeneratedColumn<int> durationMs = GeneratedColumn<int>(
+    'duration_ms',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _viewOnceMeta = const VerificationMeta(
+    'viewOnce',
+  );
+  @override
+  late final GeneratedColumn<bool> viewOnce = GeneratedColumn<bool>(
+    'view_once',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("view_once" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     messageId,
@@ -2164,6 +2569,11 @@ class $MediaPartsTable extends MediaParts
     sha256,
     replyTo,
     createdAt,
+    mediaType,
+    name,
+    mime,
+    durationMs,
+    viewOnce,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -2269,6 +2679,36 @@ class $MediaPartsTable extends MediaParts
     } else if (isInserting) {
       context.missing(_createdAtMeta);
     }
+    if (data.containsKey('media_type')) {
+      context.handle(
+        _mediaTypeMeta,
+        mediaType.isAcceptableOrUnknown(data['media_type']!, _mediaTypeMeta),
+      );
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    }
+    if (data.containsKey('mime')) {
+      context.handle(
+        _mimeMeta,
+        mime.isAcceptableOrUnknown(data['mime']!, _mimeMeta),
+      );
+    }
+    if (data.containsKey('duration_ms')) {
+      context.handle(
+        _durationMsMeta,
+        durationMs.isAcceptableOrUnknown(data['duration_ms']!, _durationMsMeta),
+      );
+    }
+    if (data.containsKey('view_once')) {
+      context.handle(
+        _viewOnceMeta,
+        viewOnce.isAcceptableOrUnknown(data['view_once']!, _viewOnceMeta),
+      );
+    }
     return context;
   }
 
@@ -2326,6 +2766,26 @@ class $MediaPartsTable extends MediaParts
         DriftSqlType.int,
         data['${effectivePrefix}created_at'],
       )!,
+      mediaType: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}media_type'],
+      )!,
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      ),
+      mime: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}mime'],
+      ),
+      durationMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}duration_ms'],
+      ),
+      viewOnce: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}view_once'],
+      )!,
     );
   }
 
@@ -2348,6 +2808,13 @@ class MediaPart extends DataClass implements Insertable<MediaPart> {
   final String sha256;
   final String? replyTo;
   final int createdAt;
+
+  /// MediaType name.
+  final String mediaType;
+  final String? name;
+  final String? mime;
+  final int? durationMs;
+  final bool viewOnce;
   const MediaPart({
     required this.messageId,
     required this.part,
@@ -2361,6 +2828,11 @@ class MediaPart extends DataClass implements Insertable<MediaPart> {
     required this.sha256,
     this.replyTo,
     required this.createdAt,
+    required this.mediaType,
+    this.name,
+    this.mime,
+    this.durationMs,
+    required this.viewOnce,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -2381,6 +2853,17 @@ class MediaPart extends DataClass implements Insertable<MediaPart> {
       map['reply_to'] = Variable<String>(replyTo);
     }
     map['created_at'] = Variable<int>(createdAt);
+    map['media_type'] = Variable<String>(mediaType);
+    if (!nullToAbsent || name != null) {
+      map['name'] = Variable<String>(name);
+    }
+    if (!nullToAbsent || mime != null) {
+      map['mime'] = Variable<String>(mime);
+    }
+    if (!nullToAbsent || durationMs != null) {
+      map['duration_ms'] = Variable<int>(durationMs);
+    }
+    map['view_once'] = Variable<bool>(viewOnce);
     return map;
   }
 
@@ -2402,6 +2885,13 @@ class MediaPart extends DataClass implements Insertable<MediaPart> {
           ? const Value.absent()
           : Value(replyTo),
       createdAt: Value(createdAt),
+      mediaType: Value(mediaType),
+      name: name == null && nullToAbsent ? const Value.absent() : Value(name),
+      mime: mime == null && nullToAbsent ? const Value.absent() : Value(mime),
+      durationMs: durationMs == null && nullToAbsent
+          ? const Value.absent()
+          : Value(durationMs),
+      viewOnce: Value(viewOnce),
     );
   }
 
@@ -2423,6 +2913,11 @@ class MediaPart extends DataClass implements Insertable<MediaPart> {
       sha256: serializer.fromJson<String>(json['sha256']),
       replyTo: serializer.fromJson<String?>(json['replyTo']),
       createdAt: serializer.fromJson<int>(json['createdAt']),
+      mediaType: serializer.fromJson<String>(json['mediaType']),
+      name: serializer.fromJson<String?>(json['name']),
+      mime: serializer.fromJson<String?>(json['mime']),
+      durationMs: serializer.fromJson<int?>(json['durationMs']),
+      viewOnce: serializer.fromJson<bool>(json['viewOnce']),
     );
   }
   @override
@@ -2441,6 +2936,11 @@ class MediaPart extends DataClass implements Insertable<MediaPart> {
       'sha256': serializer.toJson<String>(sha256),
       'replyTo': serializer.toJson<String?>(replyTo),
       'createdAt': serializer.toJson<int>(createdAt),
+      'mediaType': serializer.toJson<String>(mediaType),
+      'name': serializer.toJson<String?>(name),
+      'mime': serializer.toJson<String?>(mime),
+      'durationMs': serializer.toJson<int?>(durationMs),
+      'viewOnce': serializer.toJson<bool>(viewOnce),
     };
   }
 
@@ -2457,6 +2957,11 @@ class MediaPart extends DataClass implements Insertable<MediaPart> {
     String? sha256,
     Value<String?> replyTo = const Value.absent(),
     int? createdAt,
+    String? mediaType,
+    Value<String?> name = const Value.absent(),
+    Value<String?> mime = const Value.absent(),
+    Value<int?> durationMs = const Value.absent(),
+    bool? viewOnce,
   }) => MediaPart(
     messageId: messageId ?? this.messageId,
     part: part ?? this.part,
@@ -2470,6 +2975,11 @@ class MediaPart extends DataClass implements Insertable<MediaPart> {
     sha256: sha256 ?? this.sha256,
     replyTo: replyTo.present ? replyTo.value : this.replyTo,
     createdAt: createdAt ?? this.createdAt,
+    mediaType: mediaType ?? this.mediaType,
+    name: name.present ? name.value : this.name,
+    mime: mime.present ? mime.value : this.mime,
+    durationMs: durationMs.present ? durationMs.value : this.durationMs,
+    viewOnce: viewOnce ?? this.viewOnce,
   );
   MediaPart copyWithCompanion(MediaPartsCompanion data) {
     return MediaPart(
@@ -2487,6 +2997,13 @@ class MediaPart extends DataClass implements Insertable<MediaPart> {
       sha256: data.sha256.present ? data.sha256.value : this.sha256,
       replyTo: data.replyTo.present ? data.replyTo.value : this.replyTo,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      mediaType: data.mediaType.present ? data.mediaType.value : this.mediaType,
+      name: data.name.present ? data.name.value : this.name,
+      mime: data.mime.present ? data.mime.value : this.mime,
+      durationMs: data.durationMs.present
+          ? data.durationMs.value
+          : this.durationMs,
+      viewOnce: data.viewOnce.present ? data.viewOnce.value : this.viewOnce,
     );
   }
 
@@ -2504,7 +3021,12 @@ class MediaPart extends DataClass implements Insertable<MediaPart> {
           ..write('height: $height, ')
           ..write('sha256: $sha256, ')
           ..write('replyTo: $replyTo, ')
-          ..write('createdAt: $createdAt')
+          ..write('createdAt: $createdAt, ')
+          ..write('mediaType: $mediaType, ')
+          ..write('name: $name, ')
+          ..write('mime: $mime, ')
+          ..write('durationMs: $durationMs, ')
+          ..write('viewOnce: $viewOnce')
           ..write(')'))
         .toString();
   }
@@ -2523,6 +3045,11 @@ class MediaPart extends DataClass implements Insertable<MediaPart> {
     sha256,
     replyTo,
     createdAt,
+    mediaType,
+    name,
+    mime,
+    durationMs,
+    viewOnce,
   );
   @override
   bool operator ==(Object other) =>
@@ -2539,7 +3066,12 @@ class MediaPart extends DataClass implements Insertable<MediaPart> {
           other.height == this.height &&
           other.sha256 == this.sha256 &&
           other.replyTo == this.replyTo &&
-          other.createdAt == this.createdAt);
+          other.createdAt == this.createdAt &&
+          other.mediaType == this.mediaType &&
+          other.name == this.name &&
+          other.mime == this.mime &&
+          other.durationMs == this.durationMs &&
+          other.viewOnce == this.viewOnce);
 }
 
 class MediaPartsCompanion extends UpdateCompanion<MediaPart> {
@@ -2555,6 +3087,11 @@ class MediaPartsCompanion extends UpdateCompanion<MediaPart> {
   final Value<String> sha256;
   final Value<String?> replyTo;
   final Value<int> createdAt;
+  final Value<String> mediaType;
+  final Value<String?> name;
+  final Value<String?> mime;
+  final Value<int?> durationMs;
+  final Value<bool> viewOnce;
   final Value<int> rowid;
   const MediaPartsCompanion({
     this.messageId = const Value.absent(),
@@ -2569,6 +3106,11 @@ class MediaPartsCompanion extends UpdateCompanion<MediaPart> {
     this.sha256 = const Value.absent(),
     this.replyTo = const Value.absent(),
     this.createdAt = const Value.absent(),
+    this.mediaType = const Value.absent(),
+    this.name = const Value.absent(),
+    this.mime = const Value.absent(),
+    this.durationMs = const Value.absent(),
+    this.viewOnce = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   MediaPartsCompanion.insert({
@@ -2584,6 +3126,11 @@ class MediaPartsCompanion extends UpdateCompanion<MediaPart> {
     required String sha256,
     this.replyTo = const Value.absent(),
     required int createdAt,
+    this.mediaType = const Value.absent(),
+    this.name = const Value.absent(),
+    this.mime = const Value.absent(),
+    this.durationMs = const Value.absent(),
+    this.viewOnce = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : messageId = Value(messageId),
        part = Value(part),
@@ -2608,6 +3155,11 @@ class MediaPartsCompanion extends UpdateCompanion<MediaPart> {
     Expression<String>? sha256,
     Expression<String>? replyTo,
     Expression<int>? createdAt,
+    Expression<String>? mediaType,
+    Expression<String>? name,
+    Expression<String>? mime,
+    Expression<int>? durationMs,
+    Expression<bool>? viewOnce,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -2623,6 +3175,11 @@ class MediaPartsCompanion extends UpdateCompanion<MediaPart> {
       if (sha256 != null) 'sha256': sha256,
       if (replyTo != null) 'reply_to': replyTo,
       if (createdAt != null) 'created_at': createdAt,
+      if (mediaType != null) 'media_type': mediaType,
+      if (name != null) 'name': name,
+      if (mime != null) 'mime': mime,
+      if (durationMs != null) 'duration_ms': durationMs,
+      if (viewOnce != null) 'view_once': viewOnce,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -2640,6 +3197,11 @@ class MediaPartsCompanion extends UpdateCompanion<MediaPart> {
     Value<String>? sha256,
     Value<String?>? replyTo,
     Value<int>? createdAt,
+    Value<String>? mediaType,
+    Value<String?>? name,
+    Value<String?>? mime,
+    Value<int?>? durationMs,
+    Value<bool>? viewOnce,
     Value<int>? rowid,
   }) {
     return MediaPartsCompanion(
@@ -2655,6 +3217,11 @@ class MediaPartsCompanion extends UpdateCompanion<MediaPart> {
       sha256: sha256 ?? this.sha256,
       replyTo: replyTo ?? this.replyTo,
       createdAt: createdAt ?? this.createdAt,
+      mediaType: mediaType ?? this.mediaType,
+      name: name ?? this.name,
+      mime: mime ?? this.mime,
+      durationMs: durationMs ?? this.durationMs,
+      viewOnce: viewOnce ?? this.viewOnce,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -2698,6 +3265,21 @@ class MediaPartsCompanion extends UpdateCompanion<MediaPart> {
     if (createdAt.present) {
       map['created_at'] = Variable<int>(createdAt.value);
     }
+    if (mediaType.present) {
+      map['media_type'] = Variable<String>(mediaType.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (mime.present) {
+      map['mime'] = Variable<String>(mime.value);
+    }
+    if (durationMs.present) {
+      map['duration_ms'] = Variable<int>(durationMs.value);
+    }
+    if (viewOnce.present) {
+      map['view_once'] = Variable<bool>(viewOnce.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -2719,6 +3301,11 @@ class MediaPartsCompanion extends UpdateCompanion<MediaPart> {
           ..write('sha256: $sha256, ')
           ..write('replyTo: $replyTo, ')
           ..write('createdAt: $createdAt, ')
+          ..write('mediaType: $mediaType, ')
+          ..write('name: $name, ')
+          ..write('mime: $mime, ')
+          ..write('durationMs: $durationMs, ')
+          ..write('viewOnce: $viewOnce, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -4509,6 +5096,318 @@ class KeyValuesCompanion extends UpdateCompanion<KeyValue> {
   }
 }
 
+class $ReactionsTable extends Reactions
+    with TableInfo<$ReactionsTable, Reaction> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ReactionsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _messageIdMeta = const VerificationMeta(
+    'messageId',
+  );
+  @override
+  late final GeneratedColumn<String> messageId = GeneratedColumn<String>(
+    'message_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES messages (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _fromMeMeta = const VerificationMeta('fromMe');
+  @override
+  late final GeneratedColumn<bool> fromMe = GeneratedColumn<bool>(
+    'from_me',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("from_me" IN (0, 1))',
+    ),
+  );
+  static const VerificationMeta _emojiMeta = const VerificationMeta('emoji');
+  @override
+  late final GeneratedColumn<String> emoji = GeneratedColumn<String>(
+    'emoji',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _atMeta = const VerificationMeta('at');
+  @override
+  late final GeneratedColumn<int> at = GeneratedColumn<int>(
+    'at',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [messageId, fromMe, emoji, at];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'reactions';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<Reaction> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('message_id')) {
+      context.handle(
+        _messageIdMeta,
+        messageId.isAcceptableOrUnknown(data['message_id']!, _messageIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_messageIdMeta);
+    }
+    if (data.containsKey('from_me')) {
+      context.handle(
+        _fromMeMeta,
+        fromMe.isAcceptableOrUnknown(data['from_me']!, _fromMeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_fromMeMeta);
+    }
+    if (data.containsKey('emoji')) {
+      context.handle(
+        _emojiMeta,
+        emoji.isAcceptableOrUnknown(data['emoji']!, _emojiMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_emojiMeta);
+    }
+    if (data.containsKey('at')) {
+      context.handle(_atMeta, at.isAcceptableOrUnknown(data['at']!, _atMeta));
+    } else if (isInserting) {
+      context.missing(_atMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {messageId, fromMe};
+  @override
+  Reaction map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return Reaction(
+      messageId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}message_id'],
+      )!,
+      fromMe: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}from_me'],
+      )!,
+      emoji: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}emoji'],
+      )!,
+      at: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}at'],
+      )!,
+    );
+  }
+
+  @override
+  $ReactionsTable createAlias(String alias) {
+    return $ReactionsTable(attachedDatabase, alias);
+  }
+}
+
+class Reaction extends DataClass implements Insertable<Reaction> {
+  final String messageId;
+  final bool fromMe;
+  final String emoji;
+  final int at;
+  const Reaction({
+    required this.messageId,
+    required this.fromMe,
+    required this.emoji,
+    required this.at,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['message_id'] = Variable<String>(messageId);
+    map['from_me'] = Variable<bool>(fromMe);
+    map['emoji'] = Variable<String>(emoji);
+    map['at'] = Variable<int>(at);
+    return map;
+  }
+
+  ReactionsCompanion toCompanion(bool nullToAbsent) {
+    return ReactionsCompanion(
+      messageId: Value(messageId),
+      fromMe: Value(fromMe),
+      emoji: Value(emoji),
+      at: Value(at),
+    );
+  }
+
+  factory Reaction.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return Reaction(
+      messageId: serializer.fromJson<String>(json['messageId']),
+      fromMe: serializer.fromJson<bool>(json['fromMe']),
+      emoji: serializer.fromJson<String>(json['emoji']),
+      at: serializer.fromJson<int>(json['at']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'messageId': serializer.toJson<String>(messageId),
+      'fromMe': serializer.toJson<bool>(fromMe),
+      'emoji': serializer.toJson<String>(emoji),
+      'at': serializer.toJson<int>(at),
+    };
+  }
+
+  Reaction copyWith({
+    String? messageId,
+    bool? fromMe,
+    String? emoji,
+    int? at,
+  }) => Reaction(
+    messageId: messageId ?? this.messageId,
+    fromMe: fromMe ?? this.fromMe,
+    emoji: emoji ?? this.emoji,
+    at: at ?? this.at,
+  );
+  Reaction copyWithCompanion(ReactionsCompanion data) {
+    return Reaction(
+      messageId: data.messageId.present ? data.messageId.value : this.messageId,
+      fromMe: data.fromMe.present ? data.fromMe.value : this.fromMe,
+      emoji: data.emoji.present ? data.emoji.value : this.emoji,
+      at: data.at.present ? data.at.value : this.at,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('Reaction(')
+          ..write('messageId: $messageId, ')
+          ..write('fromMe: $fromMe, ')
+          ..write('emoji: $emoji, ')
+          ..write('at: $at')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(messageId, fromMe, emoji, at);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is Reaction &&
+          other.messageId == this.messageId &&
+          other.fromMe == this.fromMe &&
+          other.emoji == this.emoji &&
+          other.at == this.at);
+}
+
+class ReactionsCompanion extends UpdateCompanion<Reaction> {
+  final Value<String> messageId;
+  final Value<bool> fromMe;
+  final Value<String> emoji;
+  final Value<int> at;
+  final Value<int> rowid;
+  const ReactionsCompanion({
+    this.messageId = const Value.absent(),
+    this.fromMe = const Value.absent(),
+    this.emoji = const Value.absent(),
+    this.at = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  ReactionsCompanion.insert({
+    required String messageId,
+    required bool fromMe,
+    required String emoji,
+    required int at,
+    this.rowid = const Value.absent(),
+  }) : messageId = Value(messageId),
+       fromMe = Value(fromMe),
+       emoji = Value(emoji),
+       at = Value(at);
+  static Insertable<Reaction> custom({
+    Expression<String>? messageId,
+    Expression<bool>? fromMe,
+    Expression<String>? emoji,
+    Expression<int>? at,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (messageId != null) 'message_id': messageId,
+      if (fromMe != null) 'from_me': fromMe,
+      if (emoji != null) 'emoji': emoji,
+      if (at != null) 'at': at,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  ReactionsCompanion copyWith({
+    Value<String>? messageId,
+    Value<bool>? fromMe,
+    Value<String>? emoji,
+    Value<int>? at,
+    Value<int>? rowid,
+  }) {
+    return ReactionsCompanion(
+      messageId: messageId ?? this.messageId,
+      fromMe: fromMe ?? this.fromMe,
+      emoji: emoji ?? this.emoji,
+      at: at ?? this.at,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (messageId.present) {
+      map['message_id'] = Variable<String>(messageId.value);
+    }
+    if (fromMe.present) {
+      map['from_me'] = Variable<bool>(fromMe.value);
+    }
+    if (emoji.present) {
+      map['emoji'] = Variable<String>(emoji.value);
+    }
+    if (at.present) {
+      map['at'] = Variable<int>(at.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ReactionsCompanion(')
+          ..write('messageId: $messageId, ')
+          ..write('fromMe: $fromMe, ')
+          ..write('emoji: $emoji, ')
+          ..write('at: $at, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -4523,6 +5422,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $ProcessedEnvelopesTable processedEnvelopes =
       $ProcessedEnvelopesTable(this);
   late final $KeyValuesTable keyValues = $KeyValuesTable(this);
+  late final $ReactionsTable reactions = $ReactionsTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -4538,6 +5438,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     pendingDeletes,
     processedEnvelopes,
     keyValues,
+    reactions,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
@@ -4554,6 +5455,13 @@ abstract class _$AppDatabase extends GeneratedDatabase {
         limitUpdateKind: UpdateKind.delete,
       ),
       result: [TableUpdate('media', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'messages',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('reactions', kind: UpdateKind.delete)],
     ),
   ]);
 }
@@ -5137,6 +6045,9 @@ typedef $$MessagesTableCreateCompanionBuilder = MessagesCompanion Function({
   Value<int?> expiresAt,
   required String status,
   Value<String?> replyTo,
+  Value<int?> editedAt,
+  Value<bool> viewOnce,
+  Value<int?> openedAt,
   Value<int> rowid,
 });
 typedef $$MessagesTableUpdateCompanionBuilder = MessagesCompanion Function({
@@ -5150,6 +6061,9 @@ typedef $$MessagesTableUpdateCompanionBuilder = MessagesCompanion Function({
   Value<int?> expiresAt,
   Value<String> status,
   Value<String?> replyTo,
+  Value<int?> editedAt,
+  Value<bool> viewOnce,
+  Value<int?> openedAt,
   Value<int> rowid,
 });
 
@@ -5188,6 +6102,24 @@ final class $$MessagesTableReferences
     ).filter((f) => f.messageId.id.sqlEquals($_itemColumn<String>('id')!));
 
     final cache = $_typedResult.readTableOrNull(_mediaRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$ReactionsTable, List<Reaction>>
+  _reactionsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.reactions,
+    aliasName: 'messages__id__reactions__message_id',
+  );
+
+  $$ReactionsTableProcessedTableManager get reactionsRefs {
+    final manager = $$ReactionsTableTableManager(
+      $_db,
+      $_db.reactions,
+    ).filter((f) => f.messageId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_reactionsRefsTable($_db));
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: cache),
     );
@@ -5248,6 +6180,21 @@ class $$MessagesTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<int> get editedAt => $composableBuilder(
+    column: $table.editedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get viewOnce => $composableBuilder(
+    column: $table.viewOnce,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get openedAt => $composableBuilder(
+    column: $table.openedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
   $$ChatsTableFilterComposer get chatId {
     final $$ChatsTableFilterComposer composer = $composerBuilder(
       composer: this,
@@ -5287,6 +6234,31 @@ class $$MessagesTableFilterComposer
           }) => $$MediaTableFilterComposer(
             $db: $db,
             $table: $db.media,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> reactionsRefs(
+    Expression<bool> Function($$ReactionsTableFilterComposer f) f,
+  ) {
+    final $$ReactionsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.reactions,
+      getReferencedColumn: (t) => t.messageId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ReactionsTableFilterComposer(
+            $db: $db,
+            $table: $db.reactions,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -5351,6 +6323,21 @@ class $$MessagesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get editedAt => $composableBuilder(
+    column: $table.editedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get viewOnce => $composableBuilder(
+    column: $table.viewOnce,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get openedAt => $composableBuilder(
+    column: $table.openedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$ChatsTableOrderingComposer get chatId {
     final $$ChatsTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -5411,6 +6398,15 @@ class $$MessagesTableAnnotationComposer
   GeneratedColumn<String> get replyTo =>
       $composableBuilder(column: $table.replyTo, builder: (column) => column);
 
+  GeneratedColumn<int> get editedAt =>
+      $composableBuilder(column: $table.editedAt, builder: (column) => column);
+
+  GeneratedColumn<bool> get viewOnce =>
+      $composableBuilder(column: $table.viewOnce, builder: (column) => column);
+
+  GeneratedColumn<int> get openedAt =>
+      $composableBuilder(column: $table.openedAt, builder: (column) => column);
+
   $$ChatsTableAnnotationComposer get chatId {
     final $$ChatsTableAnnotationComposer composer = $composerBuilder(
       composer: this,
@@ -5458,6 +6454,31 @@ class $$MessagesTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> reactionsRefs<T extends Object>(
+    Expression<T> Function($$ReactionsTableAnnotationComposer a) f,
+  ) {
+    final $$ReactionsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.reactions,
+      getReferencedColumn: (t) => t.messageId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ReactionsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.reactions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$MessagesTableTableManager
@@ -5473,7 +6494,11 @@ class $$MessagesTableTableManager
           $$MessagesTableUpdateCompanionBuilder,
           (Message, $$MessagesTableReferences),
           Message,
-          PrefetchHooks Function({bool chatId, bool mediaRefs})
+          PrefetchHooks Function({
+            bool chatId,
+            bool mediaRefs,
+            bool reactionsRefs,
+          })
         > {
   $$MessagesTableTableManager(_$AppDatabase db, $MessagesTable table)
     : super(
@@ -5498,6 +6523,9 @@ class $$MessagesTableTableManager
                 Value<int?> expiresAt = const Value.absent(),
                 Value<String> status = const Value.absent(),
                 Value<String?> replyTo = const Value.absent(),
+                Value<int?> editedAt = const Value.absent(),
+                Value<bool> viewOnce = const Value.absent(),
+                Value<int?> openedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => MessagesCompanion(
                 id: id,
@@ -5510,6 +6538,9 @@ class $$MessagesTableTableManager
                 expiresAt: expiresAt,
                 status: status,
                 replyTo: replyTo,
+                editedAt: editedAt,
+                viewOnce: viewOnce,
+                openedAt: openedAt,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -5524,6 +6555,9 @@ class $$MessagesTableTableManager
                 Value<int?> expiresAt = const Value.absent(),
                 required String status,
                 Value<String?> replyTo = const Value.absent(),
+                Value<int?> editedAt = const Value.absent(),
+                Value<bool> viewOnce = const Value.absent(),
+                Value<int?> openedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => MessagesCompanion.insert(
                 id: id,
@@ -5536,6 +6570,9 @@ class $$MessagesTableTableManager
                 expiresAt: expiresAt,
                 status: status,
                 replyTo: replyTo,
+                editedAt: editedAt,
+                viewOnce: viewOnce,
+                openedAt: openedAt,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -5546,63 +6583,90 @@ class $$MessagesTableTableManager
                 ),
               )
               .toList(),
-          prefetchHooksCallback: ({chatId = false, mediaRefs = false}) {
-            return PrefetchHooks(
-              db: db,
-              explicitlyWatchedTables: [if (mediaRefs) db.media],
-              addJoins:
-                  <
-                    T extends TableManagerState<
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic
-                    >
-                  >(state) {
-                    if (chatId) {
-                      state = state.withJoin(
-                        currentTable: table,
-                        currentColumn: table.chatId,
-                        referencedTable: $$MessagesTableReferences._chatIdTable(
-                          db,
-                        ),
-                        referencedColumn: $$MessagesTableReferences
-                            ._chatIdTable(db)
-                            .peerId,
-                      ) as T;
-                    }
+          prefetchHooksCallback:
+              ({chatId = false, mediaRefs = false, reactionsRefs = false}) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [
+                    if (mediaRefs) db.media,
+                    if (reactionsRefs) db.reactions,
+                  ],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (chatId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.chatId,
+                            referencedTable: $$MessagesTableReferences
+                                ._chatIdTable(db),
+                            referencedColumn: $$MessagesTableReferences
+                                ._chatIdTable(db)
+                                .peerId,
+                          ) as T;
+                        }
 
-                    return state;
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (mediaRefs)
+                        await $_getPrefetchedDataByColumns<
+                          Message,
+                          $MessagesTable,
+                          MediaItem,
+                          $MediaTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$MessagesTableReferences
+                              ._mediaRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$MessagesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).mediaRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'message_id',
+                          typedResults: items,
+                        ),
+                      if (reactionsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          Message,
+                          $MessagesTable,
+                          Reaction,
+                          $ReactionsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$MessagesTableReferences
+                              ._reactionsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$MessagesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).reactionsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'message_id',
+                          typedResults: items,
+                        ),
+                    ];
                   },
-              getPrefetchedDataCallback: (items) async {
-                return [
-                  if (mediaRefs)
-                    await $_getPrefetchedDataByColumns<
-                      Message,
-                      $MessagesTable,
-                      MediaItem,
-                      $MediaTable
-                    >(
-                      currentTable: table,
-                      referencedTable: $$MessagesTableReferences
-                          ._mediaRefsTable(db),
-                      managerFromTypedResult: (p0) =>
-                          $$MessagesTableReferences(db, table, p0).mediaRefs,
-                      currentColumn: 'id',
-                      referencedColumn: 'message_id',
-                      typedResults: items,
-                    ),
-                ];
+                );
               },
-            );
-          },
         ),
       );
 }
@@ -5619,13 +6683,17 @@ typedef $$MessagesTableProcessedTableManager =
       $$MessagesTableUpdateCompanionBuilder,
       (Message, $$MessagesTableReferences),
       Message,
-      PrefetchHooks Function({bool chatId, bool mediaRefs})
+      PrefetchHooks Function({bool chatId, bool mediaRefs, bool reactionsRefs})
     >;
 typedef $$MediaTableCreateCompanionBuilder = MediaCompanion Function({
   required String messageId,
   required Uint8List bytes,
   required int width,
   required int height,
+  Value<String?> name,
+  Value<String?> mime,
+  Value<int?> durationMs,
+  Value<int> size,
   Value<int> rowid,
 });
 typedef $$MediaTableUpdateCompanionBuilder = MediaCompanion Function({
@@ -5633,6 +6701,10 @@ typedef $$MediaTableUpdateCompanionBuilder = MediaCompanion Function({
   Value<Uint8List> bytes,
   Value<int> width,
   Value<int> height,
+  Value<String?> name,
+  Value<String?> mime,
+  Value<int?> durationMs,
+  Value<int> size,
   Value<int> rowid,
 });
 
@@ -5678,6 +6750,26 @@ class $$MediaTableFilterComposer extends Composer<_$AppDatabase, $MediaTable> {
 
   ColumnFilters<int> get height => $composableBuilder(
     column: $table.height,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get mime => $composableBuilder(
+    column: $table.mime,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get durationMs => $composableBuilder(
+    column: $table.durationMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get size => $composableBuilder(
+    column: $table.size,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -5729,6 +6821,26 @@ class $$MediaTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get mime => $composableBuilder(
+    column: $table.mime,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get durationMs => $composableBuilder(
+    column: $table.durationMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get size => $composableBuilder(
+    column: $table.size,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$MessagesTableOrderingComposer get messageId {
     final $$MessagesTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -5770,6 +6882,20 @@ class $$MediaTableAnnotationComposer
 
   GeneratedColumn<int> get height =>
       $composableBuilder(column: $table.height, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<String> get mime =>
+      $composableBuilder(column: $table.mime, builder: (column) => column);
+
+  GeneratedColumn<int> get durationMs => $composableBuilder(
+    column: $table.durationMs,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get size =>
+      $composableBuilder(column: $table.size, builder: (column) => column);
 
   $$MessagesTableAnnotationComposer get messageId {
     final $$MessagesTableAnnotationComposer composer = $composerBuilder(
@@ -5827,12 +6953,20 @@ class $$MediaTableTableManager
                 Value<Uint8List> bytes = const Value.absent(),
                 Value<int> width = const Value.absent(),
                 Value<int> height = const Value.absent(),
+                Value<String?> name = const Value.absent(),
+                Value<String?> mime = const Value.absent(),
+                Value<int?> durationMs = const Value.absent(),
+                Value<int> size = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => MediaCompanion(
                 messageId: messageId,
                 bytes: bytes,
                 width: width,
                 height: height,
+                name: name,
+                mime: mime,
+                durationMs: durationMs,
+                size: size,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -5841,12 +6975,20 @@ class $$MediaTableTableManager
                 required Uint8List bytes,
                 required int width,
                 required int height,
+                Value<String?> name = const Value.absent(),
+                Value<String?> mime = const Value.absent(),
+                Value<int?> durationMs = const Value.absent(),
+                Value<int> size = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => MediaCompanion.insert(
                 messageId: messageId,
                 bytes: bytes,
                 width: width,
                 height: height,
+                name: name,
+                mime: mime,
+                durationMs: durationMs,
+                size: size,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -5928,6 +7070,11 @@ typedef $$MediaPartsTableCreateCompanionBuilder = MediaPartsCompanion Function({
   required String sha256,
   Value<String?> replyTo,
   required int createdAt,
+  Value<String> mediaType,
+  Value<String?> name,
+  Value<String?> mime,
+  Value<int?> durationMs,
+  Value<bool> viewOnce,
   Value<int> rowid,
 });
 typedef $$MediaPartsTableUpdateCompanionBuilder = MediaPartsCompanion Function({
@@ -5943,6 +7090,11 @@ typedef $$MediaPartsTableUpdateCompanionBuilder = MediaPartsCompanion Function({
   Value<String> sha256,
   Value<String?> replyTo,
   Value<int> createdAt,
+  Value<String> mediaType,
+  Value<String?> name,
+  Value<String?> mime,
+  Value<int?> durationMs,
+  Value<bool> viewOnce,
   Value<int> rowid,
 });
 
@@ -6012,6 +7164,31 @@ class $$MediaPartsTableFilterComposer
 
   ColumnFilters<int> get createdAt => $composableBuilder(
     column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get mediaType => $composableBuilder(
+    column: $table.mediaType,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get mime => $composableBuilder(
+    column: $table.mime,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get durationMs => $composableBuilder(
+    column: $table.durationMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get viewOnce => $composableBuilder(
+    column: $table.viewOnce,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -6084,6 +7261,31 @@ class $$MediaPartsTableOrderingComposer
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get mediaType => $composableBuilder(
+    column: $table.mediaType,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get mime => $composableBuilder(
+    column: $table.mime,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get durationMs => $composableBuilder(
+    column: $table.durationMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get viewOnce => $composableBuilder(
+    column: $table.viewOnce,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$MediaPartsTableAnnotationComposer
@@ -6132,6 +7334,23 @@ class $$MediaPartsTableAnnotationComposer
 
   GeneratedColumn<int> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<String> get mediaType =>
+      $composableBuilder(column: $table.mediaType, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<String> get mime =>
+      $composableBuilder(column: $table.mime, builder: (column) => column);
+
+  GeneratedColumn<int> get durationMs => $composableBuilder(
+    column: $table.durationMs,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get viewOnce =>
+      $composableBuilder(column: $table.viewOnce, builder: (column) => column);
 }
 
 class $$MediaPartsTableTableManager
@@ -6177,6 +7396,11 @@ class $$MediaPartsTableTableManager
                 Value<String> sha256 = const Value.absent(),
                 Value<String?> replyTo = const Value.absent(),
                 Value<int> createdAt = const Value.absent(),
+                Value<String> mediaType = const Value.absent(),
+                Value<String?> name = const Value.absent(),
+                Value<String?> mime = const Value.absent(),
+                Value<int?> durationMs = const Value.absent(),
+                Value<bool> viewOnce = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => MediaPartsCompanion(
                 messageId: messageId,
@@ -6191,6 +7415,11 @@ class $$MediaPartsTableTableManager
                 sha256: sha256,
                 replyTo: replyTo,
                 createdAt: createdAt,
+                mediaType: mediaType,
+                name: name,
+                mime: mime,
+                durationMs: durationMs,
+                viewOnce: viewOnce,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -6207,6 +7436,11 @@ class $$MediaPartsTableTableManager
                 required String sha256,
                 Value<String?> replyTo = const Value.absent(),
                 required int createdAt,
+                Value<String> mediaType = const Value.absent(),
+                Value<String?> name = const Value.absent(),
+                Value<String?> mime = const Value.absent(),
+                Value<int?> durationMs = const Value.absent(),
+                Value<bool> viewOnce = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => MediaPartsCompanion.insert(
                 messageId: messageId,
@@ -6221,6 +7455,11 @@ class $$MediaPartsTableTableManager
                 sha256: sha256,
                 replyTo: replyTo,
                 createdAt: createdAt,
+                mediaType: mediaType,
+                name: name,
+                mime: mime,
+                durationMs: durationMs,
+                viewOnce: viewOnce,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -7348,6 +8587,300 @@ typedef $$KeyValuesTableProcessedTableManager =
       KeyValue,
       PrefetchHooks Function()
     >;
+typedef $$ReactionsTableCreateCompanionBuilder = ReactionsCompanion Function({
+  required String messageId,
+  required bool fromMe,
+  required String emoji,
+  required int at,
+  Value<int> rowid,
+});
+typedef $$ReactionsTableUpdateCompanionBuilder = ReactionsCompanion Function({
+  Value<String> messageId,
+  Value<bool> fromMe,
+  Value<String> emoji,
+  Value<int> at,
+  Value<int> rowid,
+});
+
+final class $$ReactionsTableReferences
+    extends BaseReferences<_$AppDatabase, $ReactionsTable, Reaction> {
+  $$ReactionsTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $MessagesTable _messageIdTable(_$AppDatabase db) =>
+      db.messages.createAlias('reactions__message_id__messages__id');
+
+  $$MessagesTableProcessedTableManager get messageId {
+    final $_column = $_itemColumn<String>('message_id')!;
+
+    final manager = $$MessagesTableTableManager(
+      $_db,
+      $_db.messages,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_messageIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$ReactionsTableFilterComposer
+    extends Composer<_$AppDatabase, $ReactionsTable> {
+  $$ReactionsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<bool> get fromMe => $composableBuilder(
+    column: $table.fromMe,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get emoji => $composableBuilder(
+    column: $table.emoji,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get at => $composableBuilder(
+    column: $table.at,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$MessagesTableFilterComposer get messageId {
+    final $$MessagesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.messageId,
+      referencedTable: $db.messages,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$MessagesTableFilterComposer(
+            $db: $db,
+            $table: $db.messages,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ReactionsTableOrderingComposer
+    extends Composer<_$AppDatabase, $ReactionsTable> {
+  $$ReactionsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<bool> get fromMe => $composableBuilder(
+    column: $table.fromMe,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get emoji => $composableBuilder(
+    column: $table.emoji,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get at => $composableBuilder(
+    column: $table.at,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$MessagesTableOrderingComposer get messageId {
+    final $$MessagesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.messageId,
+      referencedTable: $db.messages,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$MessagesTableOrderingComposer(
+            $db: $db,
+            $table: $db.messages,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ReactionsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $ReactionsTable> {
+  $$ReactionsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<bool> get fromMe =>
+      $composableBuilder(column: $table.fromMe, builder: (column) => column);
+
+  GeneratedColumn<String> get emoji =>
+      $composableBuilder(column: $table.emoji, builder: (column) => column);
+
+  GeneratedColumn<int> get at =>
+      $composableBuilder(column: $table.at, builder: (column) => column);
+
+  $$MessagesTableAnnotationComposer get messageId {
+    final $$MessagesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.messageId,
+      referencedTable: $db.messages,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$MessagesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.messages,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ReactionsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $ReactionsTable,
+          Reaction,
+          $$ReactionsTableFilterComposer,
+          $$ReactionsTableOrderingComposer,
+          $$ReactionsTableAnnotationComposer,
+          $$ReactionsTableCreateCompanionBuilder,
+          $$ReactionsTableUpdateCompanionBuilder,
+          (Reaction, $$ReactionsTableReferences),
+          Reaction,
+          PrefetchHooks Function({bool messageId})
+        > {
+  $$ReactionsTableTableManager(_$AppDatabase db, $ReactionsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ReactionsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$ReactionsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$ReactionsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> messageId = const Value.absent(),
+                Value<bool> fromMe = const Value.absent(),
+                Value<String> emoji = const Value.absent(),
+                Value<int> at = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ReactionsCompanion(
+                messageId: messageId,
+                fromMe: fromMe,
+                emoji: emoji,
+                at: at,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String messageId,
+                required bool fromMe,
+                required String emoji,
+                required int at,
+                Value<int> rowid = const Value.absent(),
+              }) => ReactionsCompanion.insert(
+                messageId: messageId,
+                fromMe: fromMe,
+                emoji: emoji,
+                at: at,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$ReactionsTable, Reaction>(table),
+                  $$ReactionsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({messageId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (messageId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.messageId,
+                        referencedTable: $$ReactionsTableReferences
+                            ._messageIdTable(db),
+                        referencedColumn: $$ReactionsTableReferences
+                            ._messageIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$ReactionsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $ReactionsTable,
+      Reaction,
+      $$ReactionsTableFilterComposer,
+      $$ReactionsTableOrderingComposer,
+      $$ReactionsTableAnnotationComposer,
+      $$ReactionsTableCreateCompanionBuilder,
+      $$ReactionsTableUpdateCompanionBuilder,
+      (Reaction, $$ReactionsTableReferences),
+      Reaction,
+      PrefetchHooks Function({bool messageId})
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -7372,4 +8905,6 @@ class $AppDatabaseManager {
       $$ProcessedEnvelopesTableTableManager(_db, _db.processedEnvelopes);
   $$KeyValuesTableTableManager get keyValues =>
       $$KeyValuesTableTableManager(_db, _db.keyValues);
+  $$ReactionsTableTableManager get reactions =>
+      $$ReactionsTableTableManager(_db, _db.reactions);
 }

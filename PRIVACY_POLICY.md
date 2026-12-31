@@ -1,10 +1,11 @@
 # BVM Privacy Policy
 
-Last updated: 30 November 2026.
+Last updated: 31 December 2026.
 
 ## Summary
 
-BVM is a 1-to-1 messenger for text and photos. Messages are end-to-end encrypted on your
+BVM is a 1-to-1 messenger for text, photos, voice messages, files and shared
+locations. Messages are end-to-end encrypted on your
 phone before they leave it. Your chat history is stored only on your phone and
 on the phone of the person you talk to, never on our servers. We cannot read
 your messages.
@@ -24,7 +25,8 @@ BVM, bvm.apps.official@gmail.com
 | Public encryption keys | Let other phones start an encrypted chat with you | Public directory | Until you delete your account or reinstall |
 | Encrypted message envelopes | Delivery to the recipient's phone | Ciphertext only; deleted as soon as the recipient's phone has received it, at the latest after 30 days (earlier for messages with an auto-delete timer, receipts after 3 days, and everything waiting for a phone that has not connected for 30 days) | Minutes to at most 30 days |
 | Last fetch time | Deleting undelivered envelopes for phones that stopped connecting | One time stamp per account, updated at most hourly | Until you delete your account |
-| Encrypted photo parts | Delivery of photos | Ciphertext only, like messages; photos are stripped of location and camera data on your phone before encryption | Until delivered, at most 7 days |
+| Encrypted photo, voice message and file parts | Delivery of photos, voice messages and files | Ciphertext only, like messages; photos are stripped of location and camera data on your phone before encryption | Until delivered, at most 7 days |
+| Encrypted typing signals | Showing "typing…" to the person you are writing to (you can turn this off in Settings) | Ciphertext only, like receipts; they reveal to our servers that you are writing to someone, as any message does | Deleted when delivered; otherwise they expire after a minute and are deleted within a few minutes |
 | Encrypted profile picture | Showing your picture to people you chat with | Ciphertext only, sent to each of your chats like a message; we cannot see it and do not keep it | Until delivered |
 | Username change time | Limiting changes to one per 24 hours | Directory | Until you delete your account |
 | Your block list | Not delivering messages from people you blocked | Who blocked whom; not visible to other users and the blocked person is not told | Until you unblock or delete your account |
@@ -46,7 +48,11 @@ names.
 - The content of your messages (we only ever handle ciphertext).
 - Your chat history.
 - Your contacts or address book.
-- Your location.
+- Your location. If you share your location in a chat, your phone reads it
+  once and sends it end-to-end encrypted to that person only; we cannot read
+  it, and BVM never reads your location in the background.
+- Recordings from your microphone, other than voice messages you record and
+  send (end-to-end encrypted, like any message).
 - Online status or "last seen".
 - Analytics, advertising identifiers or tracking.
 - Your app passwords. Both the main and the optional secondary password are
@@ -60,6 +66,24 @@ names.
 Chats, keys and settings are kept in an encrypted database (SQLCipher) whose
 key is protected by the Android Keystore. App data is excluded from cloud
 backups and device transfers. Screenshots and screen recording are blocked.
+
+When you open a received file in another app, BVM gives that app a temporary
+decrypted copy in BVM's private storage; the copies are deleted when BVM
+starts or locks. A file you save to your phone is stored outside BVM, where
+BVM no longer protects it. A view-once photo is not kept on the sender's
+phone and is deleted from the recipient's phone when it is opened (or after
+14 days unopened).
+
+## Permissions
+
+- **Microphone**: only while you record a voice message.
+- **Location**: only when you tap "Location" in a chat, once, while BVM is
+  open. Never in the background.
+- **Notifications**: for the "New message" alert, which never shows who wrote
+  or what.
+
+Photos and files are chosen with the system pickers, so BVM has no access to
+your other photos or files.
 
 ## Auto-delete and remote deletion
 

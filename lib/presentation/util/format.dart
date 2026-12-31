@@ -6,9 +6,11 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../app/account_service.dart' show OtpLimitException;
 import '../../data/local/app_database.dart' show savedMessagesTitle;
 import '../../data/media/image_processor.dart';
+import '../../data/platform/location_reader.dart';
 import '../../data/remote/supabase_backend.dart';
 import '../../domain/lock_service.dart';
 import '../../domain/message_service.dart';
+import '../../domain/payload.dart' show MediaType;
 import '../../domain/ports.dart';
 import '../../domain/session_establisher.dart';
 
@@ -59,6 +61,16 @@ String describeError(Object error) {
   if (error is ArgumentError && '${error.message}'.contains('image too large')) {
     return 'This photo is too large to send.';
   }
+  if (error is ArgumentError && '${error.message}'.contains('file too large')) {
+    return 'Files can be at most ${MediaType.file.maxBytes ~/ (1024 * 1024)} MB.';
+  }
+  if (error is ArgumentError && '${error.message}'.contains('voice message')) {
+    return 'This voice message is too long to send.';
+  }
+  if (error is EditWindowClosedException) {
+    return 'Messages can be edited for ${MessageService.editWindow.inMinutes} minutes after sending.';
+  }
+  if (error is LocationException) return error.message;
   if (error is PeerGoneException) return 'This person deleted their account.';
   if (error is PeerUnavailableException) return 'This person cannot receive messages right now. Try again later.';
   if (error is DeviceReplacedException) {

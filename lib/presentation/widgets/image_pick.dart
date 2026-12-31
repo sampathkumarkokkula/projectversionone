@@ -33,6 +33,11 @@ Future<Uint8List?> pickImage(BuildContext context) async {
     ),
   );
   if (source == null) return null;
+  return pickImageFrom(source);
+}
+
+/// Like [pickImage], with the source already chosen.
+Future<Uint8List?> pickImageFrom(ImageSource source) async {
   final file = await ImagePicker().pickImage(
     source: source,
     // First, cheap native downscale; BVM then re-encodes and strips metadata.

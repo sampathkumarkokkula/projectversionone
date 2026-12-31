@@ -33,9 +33,10 @@ crash reports. Raise `version:` in `pubspec.yaml` for every upload.
   the emulator's camera button. Never show real conversations.
 * **Texts** (suggestions):
   * Short description (max 80 characters): `Private 1-to-1 messenger. End-to-end encrypted. History only on your phones.`
-  * Full description: what it does (1-to-1 text and photos, auto-delete
-    timers, secondary password, screenshots blocked, no contact upload, no
-    ads or tracking), and that chat history is never backed up.
+  * Full description: what it does (1-to-1 text, photos, view-once photos,
+    voice messages, files, location sharing, edits and reactions;
+    auto-delete timers, secondary password, screenshots blocked, no contact
+    upload, no ads or tracking), and that chat history is never backed up.
 * **Category**: Communication. **Contact e-mail**: the one in the privacy
   policy.
 * **Privacy policy URL**: a public link to the policy. Simplest: make the
@@ -49,9 +50,18 @@ crash reports. Raise `version:` in `pubspec.yaml` for every upload.
   requirement.
 * **Content rating** questionnaire: messaging app with user-to-user
   communication.
-* **Permissions**: INTERNET, POST_NOTIFICATIONS (plus WorkManager's
-  RECEIVE_BOOT_COMPLETED / WAKE_LOCK and FCM's own). No sensitive permissions,
-  so no declaration form.
+* **Permissions**: INTERNET, POST_NOTIFICATIONS, RECORD_AUDIO (voice
+  messages, asked when the user first records), ACCESS_COARSE_LOCATION /
+  ACCESS_FINE_LOCATION (asked when the user first shares a location; read
+  once in the foreground), plus WorkManager's RECEIVE_BOOT_COMPLETED /
+  WAKE_LOCK / FOREGROUND_SERVICE / FOREGROUND_SERVICE_SHORT_SERVICE and
+  FCM's own. No background location and no location foreground service (the
+  location plugin's tracking service is removed from the manifest), no
+  storage permission (system pickers). The foreground-only location use
+  needs no background-location declaration, but the Data safety answers
+  below must mention location and audio. If the Play Console asks about
+  foreground service types, the only one is WorkManager's short service for
+  the auto-delete sweep.
 
 ## Data safety form (draft answers)
 
@@ -64,9 +74,13 @@ crash reports. Raise `version:` in `pubspec.yaml` for every upload.
 | Personal info: phone number | Collected, required. Purpose: account management. Stored encrypted. |
 | Personal info: user ids (username) | Collected, required. Purpose: app functionality (discovery). |
 | Photos | Same as messages: end-to-end encrypted, unreadable by the developer, held until delivery (at most 7 days). Metadata is stripped on the phone. |
+| Audio: voice messages | Same as photos (end-to-end encrypted, held until delivery, at most 7 days). Only recorded when the user taps the microphone. |
+| Files and docs | Same as photos (end-to-end encrypted, at most 5 MB, held until delivery, at most 7 days). |
+| Location: precise location | Only when the user shares it in a chat: read once on the phone and sent end-to-end encrypted to that one person, like a message. Not used for anything else, never in the background. |
 | Messages: other in-app messages | Collected only as end-to-end-encrypted data that the developer cannot read, held until delivery. Google's guidance: data that is end-to-end encrypted and unreadable by the developer may be declared as not collected; review the current wording before answering. |
 | Device or other ids | Firebase Installation ID for push, if push is enabled. Purpose: app functionality. |
-| Location, contacts, photos, files, app activity, web history, health, financial | Not collected. |
+| Contacts, app activity, web history, health, financial | Not collected. |
+| Note on end-to-end encrypted data | Photos, audio, files and shared locations above are only ever handled as end-to-end-encrypted data that the developer cannot read. Check Google's current wording on whether such data counts as "collected" before answering; if it does, declare them as collected for "App functionality", not shared, encrypted in transit. |
 | Analytics / advertising | None. |
 
 ## Closed test plan

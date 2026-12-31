@@ -14,8 +14,54 @@ enum UnlockResult {
 /// Which password the current (in-memory only) session was unlocked with.
 enum UnlockMode { normal, duress }
 
-/// Kind of a locally stored chat item.
-enum MessageKind { text, image, system }
+/// Kind of a locally stored chat item. Everything except [system] is a chat
+/// message from one of the two people.
+enum MessageKind {
+  text,
+  image,
+  voice,
+  file,
+  location,
+  system;
+
+  static MessageKind parse(String value) =>
+      MessageKind.values.firstWhere((k) => k.name == value, orElse: () => MessageKind.system);
+}
+
+/// A shared location. Stored as the body of a location message:
+/// "latitude,longitude[,accuracy in metres]".
+class GeoPoint {
+  const GeoPoint(this.latitude, this.longitude, [this.accuracyMeters]);
+
+  final double latitude;
+  final double longitude;
+  final int? accuracyMeters;
+
+  bool get isValid =>
+      latitude.isFinite && longitude.isFinite && latitude.abs() <= 90 && longitude.abs() <= 180;
+
+  String encode() => [
+        latitude.toStringAsFixed(6),
+        longitude.toStringAsFixed(6),
+        if (accuracyMeters != null) '$accuracyMeters',
+      ].join(',');
+
+  static GeoPoint? parse(String value) {
+    final parts = value.split(',');
+    if (parts.length < 2 || parts.length > 3) return null;
+    final lat = double.tryParse(parts[0]);
+    final lon = double.tryParse(parts[1]);
+    if (lat == null || lon == null) return null;
+    final point = GeoPoint(lat, lon, parts.length == 3 ? int.tryParse(parts[2]) : null);
+    return point.isValid ? point : null;
+  }
+}
+
+/// Names of every [MessageKind] that is a chat message (not a notice).
+final List<String> contentKinds = [
+  for (final k in MessageKind.values)
+    if (k != MessageKind.system) k.name,
+];
 
 /// Delivery state.
 ///

@@ -9,6 +9,7 @@ import '../search/search_screen.dart';
 import '../settings/settings_screen.dart';
 import '../util/format.dart';
 import '../widgets/avatar.dart';
+import '../widgets/invite.dart';
 import 'new_chat_screen.dart';
 import 'reconnect_screen.dart';
 
@@ -24,6 +25,11 @@ class ChatListScreen extends ConsumerWidget {
       appBar: AppBar(
         title: const Text('Chats'),
         actions: [
+          IconButton(
+            tooltip: 'Invite a friend',
+            icon: const Icon(Icons.person_add_alt_outlined),
+            onPressed: () => inviteFriend(ref),
+          ),
           IconButton(
             tooltip: 'Search people and messages',
             icon: const Icon(Icons.search),
@@ -95,36 +101,50 @@ class ChatListScreen extends ConsumerWidget {
   }
 }
 
-class _EmptyChats extends StatelessWidget {
+class _EmptyChats extends ConsumerWidget {
   const _EmptyChats();
 
   @override
-  Widget build(BuildContext context) {
-    return const Center(
+  Widget build(BuildContext context, WidgetRef ref) {
+    return Center(
       child: Padding(
-        padding: EdgeInsets.all(32),
-        child: Text(
-          'No chats yet.\nTap the pencil to start a chat by username.',
-          textAlign: TextAlign.center,
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              'No chats yet.\nTap the pencil to start a chat by username.',
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 16),
+            OutlinedButton.icon(
+              onPressed: () => inviteFriend(ref),
+              icon: const Icon(Icons.person_add_alt_outlined),
+              label: const Text('Invite a friend'),
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-class _ChatTile extends StatelessWidget {
+class _ChatTile extends ConsumerWidget {
   const _ChatTile({required this.summary});
 
   final ChatSummary summary;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final chat = summary.chat;
     final last = summary.lastMessage;
     final scheme = Theme.of(context).colorScheme;
     String preview;
     final saved = chat.isSavedMessages;
-    if (last == null) {
+    final typing = !saved && !chat.blocked && (ref.watch(typingProvider(chat.peerId)).value ?? false);
+    if (typing) {
+      preview = 'typing…';
+    } else if (last == null) {
       preview = saved
           ? 'Your notes, only on this phone'
           : chat.timerSeconds != null
@@ -169,7 +189,11 @@ class _ChatTile extends StatelessWidget {
         preview.replaceAll('\n', ' '),
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: last?.kind == MessageKind.system.name ? const TextStyle(fontStyle: FontStyle.italic) : null,
+        style: typing
+            ? TextStyle(color: scheme.primary)
+            : last?.kind == MessageKind.system.name
+                ? const TextStyle(fontStyle: FontStyle.italic)
+                : null,
       ),
       trailing: Column(
         mainAxisAlignment: MainAxisAlignment.center,

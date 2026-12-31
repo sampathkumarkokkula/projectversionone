@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../data/platform/file_opener.dart';
 import '../domain/models.dart';
+import 'chat/voice_player.dart';
 import 'providers.dart';
 
 enum AppPhase { onboarding, locked, unlocked, deleted, signedOut }
@@ -92,6 +94,9 @@ class SessionController extends Notifier<SessionState> {
   void lock() {
     _graceTimer?.cancel();
     if (state.phase == AppPhase.unlocked) state = const SessionState(AppPhase.locked);
+    // Nothing from the chats stays playing or lying around while locked.
+    unawaited(VoicePlayback.instance.stop());
+    unawaited(FileOpener.clear());
   }
 
   /// The account and all local data are gone; only "close the app" remains.

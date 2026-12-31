@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart' show LicenseEntryWithLineBreaks, LicenseRegistry;
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:sqlite3/sqlite3.dart' show SqliteException;
@@ -10,6 +12,7 @@ import '../data/crypto/bvm_olm.dart';
 import '../data/local/app_database.dart';
 import '../data/local/database_opener.dart';
 import '../data/local/device_key_store.dart';
+import '../data/platform/file_opener.dart';
 import '../data/remote/secure_session_storage.dart';
 import 'app_services.dart';
 
@@ -43,6 +46,8 @@ Future<BootResult> bootstrap() async {
     final keyStore = DeviceKeyStore();
     final db = await _openDatabase(keyStore);
     BvmOlm.init();
+    // Decrypted copies of files opened in other apps last time.
+    unawaited(FileOpener.clear());
     // Licence notices of the Rust crates in libbvm_olm.so, shown with the
     // Dart packages under Settings > About > Licenses.
     LicenseRegistry.addLicense(() async* {

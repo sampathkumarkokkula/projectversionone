@@ -36,6 +36,26 @@ abstract final class Env {
     return uri != null && uri.scheme == 'https' && uri.host.isNotEmpty ? uri : null;
   }
 
+  /// Optional https link put into "Invite a friend" messages (the website or
+  /// the Play Store page).
+  static const String inviteUrl = String.fromEnvironment('INVITE_URL');
+
+  /// The public website repository (owner/name), see scripts/publish-website.ps1.
+  static const String websiteRepo = String.fromEnvironment('WEBSITE_REPO');
+
+  /// Link for invitations: [inviteUrl], else the GitHub Pages address of
+  /// [websiteRepo], else null.
+  static Uri? get inviteUri {
+    final explicit = Uri.tryParse(inviteUrl.trim());
+    if (explicit != null && explicit.scheme == 'https' && explicit.host.isNotEmpty) return explicit;
+    final match = RegExp(r'^([A-Za-z0-9-]+)/([A-Za-z0-9._-]+)$').firstMatch(websiteRepo.trim());
+    if (match == null) return null;
+    final owner = match.group(1)!.toLowerCase();
+    final name = match.group(2)!;
+    final host = '$owner.github.io';
+    return name.toLowerCase() == host ? Uri.https(host, '/') : Uri.https(host, '/$name/');
+  }
+
   static bool get isConfigured {
     final uri = Uri.tryParse(supabaseUrl);
     return uri != null &&

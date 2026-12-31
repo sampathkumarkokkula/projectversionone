@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../app/app_runtime.dart';
 import '../app/app_services.dart';
 import '../data/local/app_database.dart';
+import '../domain/message_service.dart';
 
 /// Riverpod is the single state manager: compile-time-safe dependency
 /// injection plus reactive streams, no BuildContext needed, and every
@@ -69,6 +70,26 @@ final avatarProvider = StreamProvider.autoDispose.family<Uint8List?, String>(
 /// JPEG of a photo message.
 final mediaProvider = FutureProvider.autoDispose.family<MediaItem?, String>(
   (ref, messageId) => ref.watch(servicesProvider).db.mediaOf(messageId),
+);
+
+/// Size, name and length of a voice or file message (without its bytes).
+final mediaInfoProvider = FutureProvider.autoDispose.family<MediaInfo?, String>(
+  (ref, messageId) => ref.watch(servicesProvider).db.mediaInfoOf(messageId),
+);
+
+/// Emoji reactions in a chat, by message id.
+final reactionsProvider = StreamProvider.autoDispose.family<Map<String, List<Reaction>>, String>(
+  (ref, chatId) => ref.watch(servicesProvider).db.watchReactions(chatId),
+);
+
+/// Whether the peer of a chat is typing right now.
+final typingProvider = StreamProvider.autoDispose.family<bool, String>(
+  (ref, chatId) => ref.watch(servicesProvider).messages.typing.watch(chatId),
+);
+
+/// Settings > Privacy > Typing indicator (on unless turned off).
+final typingEnabledProvider = StreamProvider<bool>(
+  (ref) => ref.watch(servicesProvider).db.watchValue(MessageService.typingSettingKey).map((v) => v != '0'),
 );
 
 /// True once the server reported that the account moved to another phone.

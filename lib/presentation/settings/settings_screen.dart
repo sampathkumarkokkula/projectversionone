@@ -7,11 +7,13 @@ import '../../app/account_deletion.dart';
 import '../../app/sign_out.dart';
 import '../../core/env.dart';
 import '../../data/local/app_database.dart' show selfAvatarId;
+import '../../domain/message_service.dart';
 import '../providers.dart';
 import '../session_controller.dart';
 import '../util/format.dart';
 import '../widgets/avatar.dart';
 import '../widgets/common.dart';
+import '../widgets/invite.dart';
 import 'blocked_users_screen.dart';
 import 'erase_chats_screen.dart';
 import 'password_screens.dart';
@@ -113,9 +115,17 @@ class SettingsScreen extends ConsumerWidget {
           ),
           const Divider(),
           const _Header('Privacy'),
-          const _Fact(Icons.enhanced_encryption_outlined, 'Messages and photos are end-to-end encrypted.'),
+          const _TypingTile(),
+          const _Fact(
+            Icons.enhanced_encryption_outlined,
+            'Messages, photos, voice messages, files, locations, edits and reactions are end-to-end encrypted.',
+          ),
           const _Fact(Icons.phone_android, 'Chat history is stored only on your phones, in an encrypted database.'),
           const _Fact(Icons.location_off_outlined, 'Photos are sent without location or camera details.'),
+          const _Fact(
+            Icons.my_location_outlined,
+            'Your location is read only when you share it, once, while BVM is open.',
+          ),
           const _Fact(Icons.screenshot_monitor_outlined, 'Screenshots and screen recording are blocked.'),
           const _Fact(Icons.visibility_off_outlined, 'No online status, no last seen, no contact upload.'),
           const _Fact(Icons.keyboard_outlined, 'Keyboards are asked not to learn what you type.'),
@@ -127,6 +137,12 @@ class SettingsScreen extends ConsumerWidget {
           ),
           const Divider(),
           const _Header('Support BVM'),
+          ListTile(
+            leading: const Icon(Icons.person_add_alt_outlined),
+            title: const Text('Invite a friend'),
+            subtitle: const Text('Share your username and the download link'),
+            onTap: () => inviteFriend(ref),
+          ),
           const SupportCard(),
           AboutListTile(
             icon: const Icon(Icons.info_outline),
@@ -295,6 +311,27 @@ class _ThemeTile extends ConsumerWidget {
           await ref.read(servicesProvider).db.write(themeModeKey, _values[picked]!);
         }
       },
+    );
+  }
+}
+
+/// "Typing…" works both ways: turned off, this phone neither sends it nor
+/// shows it for others.
+class _TypingTile extends ConsumerWidget {
+  const _TypingTile();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final enabled = ref.watch(typingEnabledProvider).value ?? true;
+    return SwitchListTile(
+      secondary: const Icon(Icons.keyboard_alt_outlined),
+      title: const Text('Typing indicator'),
+      subtitle: const Text(
+        'Show "typing…" to the person you are writing to, and see when they type. '
+        'Off: neither is shown.',
+      ),
+      value: enabled,
+      onChanged: (value) => ref.read(servicesProvider).db.write(MessageService.typingSettingKey, value ? '1' : '0'),
     );
   }
 }

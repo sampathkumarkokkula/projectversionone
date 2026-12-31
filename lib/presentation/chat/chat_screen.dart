@@ -1,14 +1,19 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart' show ImageSource;
 
 import '../../data/local/app_database.dart';
 import '../../data/media/image_processor.dart';
+import '../../data/media/voice_recorder.dart';
+import '../../data/platform/location_reader.dart';
 import '../../domain/message_service.dart';
 import '../../domain/models.dart';
+import '../../domain/payload.dart' show MediaType;
 import '../../domain/timer_policy.dart';
 import '../providers.dart';
 import '../search/search_screen.dart';
@@ -17,11 +22,19 @@ import '../widgets/avatar.dart';
 import '../widgets/common.dart';
 import '../widgets/image_pick.dart';
 import '../widgets/private_text_field.dart';
+import 'attachments.dart';
 import 'chat_info_screen.dart';
 import 'emoji_picker.dart';
+import 'message_bubble.dart';
 import 'photo_viewer.dart';
 import 'safety_actions.dart';
 import 'timer_sheet.dart';
+import 'voice_player.dart';
+
+export 'message_bubble.dart' show messagePreview;
+
+/// Quick reactions offered first when a message is long-pressed.
+const List<String> quickReactions = ['❤️', '👍', '😂', '😮', '😢', '🙏'];
 
 class ChatScreen extends ConsumerStatefulWidget {
   const ChatScreen({super.key, required this.chatId, this.focusMessageId});
@@ -36,30 +49,76 @@ class ChatScreen extends ConsumerStatefulWidget {
 }
 
 class _ChatScreenState extends ConsumerState<ChatScreen> {
+  /// At most one "typing" signal per this interval while typing.
+  static const Duration _typingInterval = Duration(seconds: 5);
+
   final _composer = TextEditingController();
+  final _composerFocus = FocusNode();
   final _scroll = ScrollController();
   final _focusKey = GlobalKey();
+  final _recorder = VoiceRecorder();
   late final AppLifecycleListener _lifecycle;
   bool _sending = false;
   Message? _replyTo;
+  Message? _editing;
   String? _highlightId;
   bool _focusPending = false;
+  bool _hasText = false;
+  DateTime? _lastTypingSent;
+  bool _recording = false;
+  bool _recordingFull = false;
+  Timer? _recordTicker;
 
   @override
   void initState() {
     super.initState();
-    _lifecycle = AppLifecycleListener(onResume: _markRead);
+    _lifecycle = AppLifecycleListener(onResume: _markRead, onHide: _onHidden);
     _highlightId = widget.focusMessageId;
     _focusPending = widget.focusMessageId != null;
+    _composer.addListener(_onComposerValue);
     WidgetsBinding.instance.addPostFrameCallback((_) => _markRead());
   }
 
   @override
   void dispose() {
     _lifecycle.dispose();
+    _recordTicker?.cancel();
+    unawaited(_recorder.dispose());
+    unawaited(VoicePlayback.instance.stop());
+    _composer.removeListener(_onComposerValue);
     _composer.dispose();
+    _composerFocus.dispose();
     _scroll.dispose();
     super.dispose();
+  }
+
+  /// Leaving the app: no recording or playback continues in the background.
+  void _onHidden() {
+    if (_recording) unawaited(_cancelRecording());
+    unawaited(VoicePlayback.instance.stop());
+  }
+
+  void _onComposerValue() {
+    final has = _composer.text.trim().isNotEmpty;
+    if (has != _hasText) setState(() => _hasText = has);
+  }
+
+  /// Typed by the user (not set by the app): tell the peer, at most every
+  /// few seconds.
+  void _onTyped(String text) {
+    if (text.trim().isEmpty || _editing != null) return;
+    final now = DateTime.now();
+    final last = _lastTypingSent;
+    if (last != null && now.difference(last) < _typingInterval) return;
+    _lastTypingSent = now;
+    final services = ref.read(servicesProvider);
+    unawaited(() async {
+      try {
+        if (await services.messages.sendTyping(widget.chatId)) unawaited(ref.read(runtimeProvider).syncNow());
+      } on Object {
+        // Best effort.
+      }
+    }());
   }
 
   /// Read receipts only while the chat is actually on screen.
@@ -76,6 +135,23 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     }());
   }
 
+  /// Runs a send action with the busy flag, session setup and error display.
+  Future<void> _run(Future<void> Function() action) async {
+    if (_sending) return;
+    setState(() => _sending = true);
+    try {
+      // Needs the network only when no session exists yet (for example after
+      // this phone got new keys); afterwards sending works offline.
+      await ref.read(servicesProvider).sessions.ensure(widget.chatId);
+      await action();
+      unawaited(ref.read(runtimeProvider).syncNow());
+    } on Object catch (e) {
+      if (mounted) showSnack(context, describeError(e));
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
   Future<void> _send() async {
     final text = _composer.text.trim();
     if (text.isEmpty || _sending) return;
@@ -83,40 +159,133 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       showSnack(context, 'Messages can have at most ${MessageService.maxBodyLength} characters.');
       return;
     }
-    setState(() => _sending = true);
     final services = ref.read(servicesProvider);
-    try {
-      // Needs the network only when no session exists yet (for example after
-      // this phone got new keys); afterwards sending works offline.
-      await services.sessions.ensure(widget.chatId);
+    final editing = _editing;
+    if (editing != null) {
+      setState(() => _sending = true);
+      try {
+        await services.sessions.ensure(widget.chatId);
+        await services.messages.editMessage(editing.id, text);
+        _composer.clear();
+        setState(() => _editing = null);
+        unawaited(ref.read(runtimeProvider).syncNow());
+      } on Object catch (e) {
+        if (mounted) showSnack(context, describeError(e));
+      } finally {
+        if (mounted) setState(() => _sending = false);
+      }
+      return;
+    }
+    await _run(() async {
       await services.messages.sendText(widget.chatId, text, replyTo: _replyTo?.id);
       _composer.clear();
-      setState(() => _replyTo = null);
-      unawaited(ref.read(runtimeProvider).syncNow());
-    } on Object catch (e) {
-      if (mounted) showSnack(context, describeError(e));
-    } finally {
-      if (mounted) setState(() => _sending = false);
+      _lastTypingSent = null;
+      if (mounted) setState(() => _replyTo = null);
+    });
+  }
+
+  Future<void> _attach(Chat chat) async {
+    final choice = await showAttachSheet(context, allowViewOnce: !chat.isSavedMessages);
+    if (choice == null || !mounted) return;
+    switch (choice) {
+      case AttachChoice.gallery:
+        await _sendPhoto(source: ImageSource.gallery);
+      case AttachChoice.camera:
+        await _sendPhoto(source: ImageSource.camera);
+      case AttachChoice.viewOnce:
+        await _sendPhoto(viewOnce: true);
+      case AttachChoice.file:
+        await _sendFile();
+      case AttachChoice.location:
+        await _sendLocation();
     }
   }
 
-  Future<void> _sendPhoto() async {
+  Future<void> _sendPhoto({ImageSource? source, bool viewOnce = false}) async {
     if (_sending) return;
-    final services = ref.read(servicesProvider);
+    final Uint8List? raw;
     try {
-      final raw = await pickImage(context);
-      if (raw == null || !mounted) return;
-      setState(() => _sending = true);
-      final photo = await ImageProcessor.preparePhoto(raw);
+      raw = source == null ? await pickImage(context) : await pickImageFrom(source);
+    } on Object catch (e) {
+      if (mounted) showSnack(context, describeError(e));
+      return;
+    }
+    if (raw == null || !mounted) return;
+    final ProcessedImage photo;
+    try {
+      photo = await ImageProcessor.preparePhoto(raw);
+    } on Object catch (e) {
+      if (mounted) showSnack(context, describeError(e));
+      return;
+    }
+    if (!mounted) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        contentPadding: const EdgeInsets.all(12),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 360),
+              child: Image.memory(photo.bytes, fit: BoxFit.contain),
+            ),
+            if (viewOnce)
+              const Padding(
+                padding: EdgeInsets.only(top: 12),
+                child: Text(
+                  'View once: it can be opened one time, then it is deleted. It is not kept on your phone. '
+                  'Screenshots are blocked in BVM, but someone could still photograph the screen.',
+                ),
+              ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Cancel')),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(viewOnce ? 'Send view once' : 'Send'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await _run(() async {
+      await ref.read(servicesProvider).messages.sendImage(
+            widget.chatId,
+            photo.bytes,
+            width: photo.width,
+            height: photo.height,
+            replyTo: _replyTo?.id,
+            viewOnce: viewOnce,
+          );
+      if (mounted) setState(() => _replyTo = null);
+    });
+  }
+
+  Future<void> _sendFile() async {
+    if (_sending) return;
+    PlatformFile? picked;
+    try {
+      picked = await FilePicker.pickFile();
+    } on Object {
+      if (mounted) showSnack(context, 'Could not open the file picker.');
+      return;
+    }
+    if (picked == null || !mounted) return;
+    try {
+      final size = picked.lengthSync() ?? await picked.length() ?? 0;
+      if (size > MediaType.file.maxBytes) {
+        if (mounted) showSnack(context, 'Files can be at most ${formatBytes(MediaType.file.maxBytes)}.');
+        return;
+      }
+      final name = cleanFileName(picked.name);
       if (!mounted) return;
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (dialogContext) => AlertDialog(
-          contentPadding: const EdgeInsets.all(12),
-          content: ConstrainedBox(
-            constraints: const BoxConstraints(maxHeight: 360),
-            child: Image.memory(photo.bytes, fit: BoxFit.contain),
-          ),
+          title: const Text('Send file?'),
+          content: Text('$name\n${formatBytes(size)}'),
           actions: [
             TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Cancel')),
             FilledButton(onPressed: () => Navigator.of(dialogContext).pop(true), child: const Text('Send')),
@@ -124,25 +293,252 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         ),
       );
       if (confirmed != true) return;
-      await services.sessions.ensure(widget.chatId);
-      await services.messages.sendImage(
-        widget.chatId,
-        photo.bytes,
-        width: photo.width,
-        height: photo.height,
-        replyTo: _replyTo?.id,
-      );
-      if (mounted) setState(() => _replyTo = null);
-      unawaited(ref.read(runtimeProvider).syncNow());
+      final bytes = await picked.readAsBytes();
+      await _run(() async {
+        await ref.read(servicesProvider).messages.sendFile(widget.chatId, bytes, name: name, replyTo: _replyTo?.id);
+        if (mounted) setState(() => _replyTo = null);
+      });
     } on Object catch (e) {
       if (mounted) showSnack(context, describeError(e));
     } finally {
-      if (mounted) setState(() => _sending = false);
+      // The picker's copy in the app cache is not needed any more.
+      unawaited(FilePicker.clearTemporaryFiles().catchError((Object _) {}));
     }
   }
 
-  Future<void> _showActions(Message message, Chat chat, {required bool canSend}) async {
-    if (message.kind == MessageKind.system.name) {
+  Future<void> _sendLocation() async {
+    if (_sending) return;
+    final navigator = Navigator.of(context);
+    unawaited(showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const PopScope(
+        canPop: false,
+        child: AlertDialog(
+          content: Row(
+            children: [
+              SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2.5)),
+              SizedBox(width: 16),
+              Expanded(child: Text('Finding your location…')),
+            ],
+          ),
+        ),
+      ),
+    ));
+    GeoPoint point;
+    try {
+      point = await LocationReader.current();
+      navigator.pop();
+    } on LocationException catch (e) {
+      navigator.pop();
+      if (!mounted) return;
+      if (e.problem == LocationProblem.deniedForever) {
+        final open = await showDialog<bool>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            content: Text(e.message),
+            actions: [
+              TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Cancel')),
+              TextButton(onPressed: () => Navigator.of(dialogContext).pop(true), child: const Text('App settings')),
+            ],
+          ),
+        );
+        if (open == true) await LocationReader.openAppSettings();
+      } else {
+        showSnack(context, e.message);
+      }
+      return;
+    } on Object {
+      navigator.pop();
+      if (mounted) showSnack(context, 'Could not find your location.');
+      return;
+    }
+    if (!mounted) return;
+    final accuracy = point.accuracyMeters;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Send your current location?'),
+        content: Text(
+          '${point.latitude.toStringAsFixed(5)}, ${point.longitude.toStringAsFixed(5)}'
+          '${accuracy == null ? '' : ' (accurate to about $accuracy m)'}\n\n'
+          'Only these coordinates are sent, end-to-end encrypted. No map is loaded.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.of(dialogContext).pop(true), child: const Text('Send')),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await _run(() async {
+      await ref.read(servicesProvider).messages.sendLocation(widget.chatId, point, replyTo: _replyTo?.id);
+      if (mounted) setState(() => _replyTo = null);
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Voice messages
+  // ---------------------------------------------------------------------------
+
+  Future<void> _startRecording() async {
+    if (_sending || _recording) return;
+    try {
+      if (!await _recorder.hasPermission()) {
+        if (mounted) showSnack(context, 'BVM needs microphone access to record voice messages.');
+        return;
+      }
+      await VoicePlayback.instance.stop();
+      await _recorder.start();
+    } on Object {
+      if (mounted) showSnack(context, 'Could not start recording.');
+      return;
+    }
+    unawaited(HapticFeedback.selectionClick());
+    setState(() {
+      _recording = true;
+      _recordingFull = false;
+    });
+    _recordTicker = Timer.periodic(const Duration(milliseconds: 250), (_) {
+      if (!mounted) return;
+      if (_recorder.elapsed >= MessageService.maxVoiceDuration && !_recordingFull) {
+        // Limit reached: stop and wait for Send or Cancel.
+        unawaited(_finishRecording(send: false));
+        return;
+      }
+      setState(() {});
+    });
+  }
+
+  Future<void> _cancelRecording() async {
+    _recordTicker?.cancel();
+    await _recorder.cancel();
+    _pendingClip = null;
+    if (mounted) {
+      setState(() {
+        _recording = false;
+        _recordingFull = false;
+      });
+    }
+  }
+
+  VoiceClip? _pendingClip;
+
+  /// Stops the recording; sends it unless the time limit stopped it (then it
+  /// waits for the user to tap Send).
+  Future<void> _finishRecording({bool send = true}) async {
+    _recordTicker?.cancel();
+    var clip = _pendingClip;
+    if (clip == null) {
+      try {
+        clip = await _recorder.stop();
+      } on Object {
+        clip = null;
+      }
+    }
+    if (!send && clip != null) {
+      _pendingClip = clip;
+      if (mounted) setState(() => _recordingFull = true);
+      return;
+    }
+    _pendingClip = null;
+    if (mounted) {
+      setState(() {
+        _recording = false;
+        _recordingFull = false;
+      });
+    }
+    if (clip == null) {
+      if (mounted) showSnack(context, 'Hold on a little longer: the recording was too short.');
+      return;
+    }
+    final recorded = clip;
+    await _run(() async {
+      await ref.read(servicesProvider).messages.sendVoice(
+            widget.chatId,
+            recorded.bytes,
+            durationMs: min(recorded.durationMs, MessageService.maxVoiceDuration.inMilliseconds),
+            replyTo: _replyTo?.id,
+          );
+      if (mounted) setState(() => _replyTo = null);
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Message actions
+  // ---------------------------------------------------------------------------
+
+  void _startEdit(Message message) {
+    setState(() {
+      _editing = message;
+      _replyTo = null;
+    });
+    _composer.value = TextEditingValue(
+      text: message.body,
+      selection: TextSelection.collapsed(offset: message.body.length),
+    );
+    _composerFocus.requestFocus();
+  }
+
+  void _cancelEdit() {
+    _composer.clear();
+    setState(() => _editing = null);
+  }
+
+  Future<void> _openViewOnce(Message message) async {
+    final services = ref.read(servicesProvider);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Open view-once photo?'),
+        content: const Text('You can look at it only this one time. It is deleted when you open it.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Not now')),
+          FilledButton(onPressed: () => Navigator.of(dialogContext).pop(true), child: const Text('Open')),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final bytes = await services.messages.openViewOnce(message.id);
+    unawaited(ref.read(runtimeProvider).syncNow());
+    if (!mounted) return;
+    if (bytes == null) {
+      showSnack(context, 'This photo was already opened.');
+      return;
+    }
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => PhotoViewer(bytes: bytes, title: 'View-once photo')),
+    );
+  }
+
+  Future<void> _react(Message message, String? emoji) async {
+    final services = ref.read(servicesProvider);
+    try {
+      await services.sessions.ensure(widget.chatId);
+      await services.messages.react(message.id, emoji);
+      unawaited(ref.read(runtimeProvider).syncNow());
+    } on Object catch (e) {
+      if (mounted) showSnack(context, describeError(e));
+    }
+  }
+
+  Future<void> _forward(Message message) async {
+    final target = await pickForwardTarget(context, ref);
+    if (target == null || !mounted) return;
+    final services = ref.read(servicesProvider);
+    try {
+      await services.sessions.ensure(target);
+      await services.messages.forwardMessage(message.id, target);
+      unawaited(ref.read(runtimeProvider).syncNow());
+      if (mounted) showSnack(context, 'Forwarded.');
+    } on Object catch (e) {
+      if (mounted) showSnack(context, describeError(e));
+    }
+  }
+
+  Future<void> _showActions(Message message, Chat chat, {required bool canSend, String? myReaction}) async {
+    final kind = MessageKind.parse(message.kind);
+    if (kind == MessageKind.system) {
       final delete = await showModalBottomSheet<bool>(
         context: context,
         builder: (sheetContext) => SafeArea(
@@ -156,56 +552,131 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       if (delete == true) await ref.read(servicesProvider).messages.deleteForMe(message.id);
       return;
     }
+    final services = ref.read(servicesProvider);
+    final canEdit = canSend && services.messages.canEdit(message, chat);
+    // A view-once photo, and media whose content is gone, cannot be forwarded.
+    final hasContent = kind == MessageKind.text ||
+        kind == MessageKind.location ||
+        (!message.viewOnce && await services.db.mediaInfoOf(message.id) != null);
+    if (!mounted) return;
     final action = await showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
       builder: (sheetContext) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (canSend)
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (canSend)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    children: [
+                      for (final e in quickReactions)
+                        InkWell(
+                          borderRadius: BorderRadius.circular(20),
+                          onTap: () => Navigator.of(sheetContext).pop('react:$e'),
+                          child: Container(
+                            padding: const EdgeInsets.all(6),
+                            decoration: e == myReaction
+                                ? BoxDecoration(
+                                    color: Theme.of(sheetContext).colorScheme.secondaryContainer,
+                                    shape: BoxShape.circle,
+                                  )
+                                : null,
+                            child: Text(e, style: const TextStyle(fontSize: 26)),
+                          ),
+                        ),
+                      IconButton(
+                        tooltip: 'More reactions',
+                        icon: const Icon(Icons.add_reaction_outlined),
+                        onPressed: () => Navigator.of(sheetContext).pop('react_more'),
+                      ),
+                    ],
+                  ),
+                ),
+              if (canSend)
+                ListTile(
+                  leading: const Icon(Icons.reply),
+                  title: const Text('Reply'),
+                  onTap: () => Navigator.of(sheetContext).pop('reply'),
+                ),
+              if (canEdit)
+                ListTile(
+                  leading: const Icon(Icons.edit_outlined),
+                  title: const Text('Edit'),
+                  onTap: () => Navigator.of(sheetContext).pop('edit'),
+                ),
+              if (kind == MessageKind.text)
+                ListTile(
+                  leading: const Icon(Icons.copy),
+                  title: const Text('Copy text'),
+                  onTap: () => Navigator.of(sheetContext).pop('copy'),
+                ),
+              if (hasContent)
+                ListTile(
+                  leading: const Icon(Icons.forward_outlined),
+                  title: const Text('Forward'),
+                  onTap: () => Navigator.of(sheetContext).pop('forward'),
+                ),
               ListTile(
-                leading: const Icon(Icons.reply),
-                title: const Text('Reply'),
-                onTap: () => Navigator.of(sheetContext).pop('reply'),
+                leading: const Icon(Icons.delete_outline),
+                title: const Text('Delete for me'),
+                onTap: () => Navigator.of(sheetContext).pop('delete_me'),
               ),
-            if (message.kind == MessageKind.text.name)
-              ListTile(
-                leading: const Icon(Icons.copy),
-                title: const Text('Copy text'),
-                onTap: () => Navigator.of(sheetContext).pop('copy'),
-              ),
-            ListTile(
-              leading: const Icon(Icons.delete_outline),
-              title: const Text('Delete for me'),
-              onTap: () => Navigator.of(sheetContext).pop('delete_me'),
-            ),
-            if (message.fromMe && !chat.blocked && !chat.isSavedMessages)
-              ListTile(
-                leading: const Icon(Icons.delete_forever_outlined),
-                title: const Text('Delete for everyone'),
-                onTap: () => Navigator.of(sheetContext).pop('delete_all'),
-              ),
-          ],
+              if (message.fromMe && !chat.blocked && !chat.isSavedMessages)
+                ListTile(
+                  leading: const Icon(Icons.delete_forever_outlined),
+                  title: const Text('Delete for everyone'),
+                  onTap: () => Navigator.of(sheetContext).pop('delete_all'),
+                ),
+            ],
+          ),
         ),
       ),
     );
     if (!mounted || action == null) return;
-    final services = ref.read(servicesProvider);
+    if (action.startsWith('react:')) {
+      final emoji = action.substring('react:'.length);
+      // Tapping the current reaction again removes it.
+      await _react(message, emoji == myReaction ? null : emoji);
+      return;
+    }
     switch (action) {
+      case 'react_more':
+        final emoji = await pickEmoji(context);
+        if (emoji != null) await _react(message, emoji);
       case 'reply':
-        setState(() => _replyTo = message);
+        setState(() {
+          _replyTo = message;
+          if (_editing != null) {
+            _editing = null;
+            _composer.clear();
+          }
+        });
+      case 'edit':
+        _startEdit(message);
       case 'copy':
         await Clipboard.setData(ClipboardData(text: message.body));
         if (mounted) showSnack(context, 'Copied.');
+      case 'forward':
+        await _forward(message);
       case 'delete_me':
         await services.messages.deleteForMe(message.id);
-        if (_replyTo?.id == message.id) setState(() => _replyTo = null);
+        _forget(message.id);
       case 'delete_all':
         await services.messages.deleteForEveryone(message.id);
-        if (_replyTo?.id == message.id) setState(() => _replyTo = null);
+        _forget(message.id);
         unawaited(ref.read(runtimeProvider).syncNow());
     }
+  }
+
+  /// A deleted message is no longer replied to or edited.
+  void _forget(String messageId) {
+    if (!mounted) return;
+    if (_replyTo?.id == messageId) setState(() => _replyTo = null);
+    if (_editing?.id == messageId) _cancelEdit();
   }
 
   Future<void> _openSearch() async {
@@ -243,6 +714,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   Widget build(BuildContext context) {
     final chat = ref.watch(chatProvider(widget.chatId)).value;
     final messages = ref.watch(messagesProvider(widget.chatId));
+    final reactions = ref.watch(reactionsProvider(widget.chatId)).value ?? const <String, List<Reaction>>{};
+    final typing = ref.watch(typingProvider(widget.chatId)).value ?? false;
     final replaced = ref.watch(deviceReplacedProvider).value ?? false;
     ref.listen(messagesProvider(widget.chatId), (previous, next) {
       final rows = next.value;
@@ -254,21 +727,24 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     final blocked = chat?.blocked ?? false;
     final canSend = chat != null && !replaced && !blocked;
     final saved = chat?.isSavedMessages ?? false;
+    final scheme = Theme.of(context).colorScheme;
     // The username always shows next to the self-chosen name, so a contact
     // cannot pass themselves off as someone else by picking their name.
     final subtitle = chat == null
         ? null
         : saved
             ? 'Notes · only on this phone'
-            : [
-            '@${chat.peerUsername}',
-            if (blocked)
-              'Blocked'
-            else if (!chat.accepted)
-              'Message request'
-            else if (timer != null)
-              'Auto-delete: ${timerLabel(timer)}',
-          ].join(' · ');
+            : typing && !blocked
+                ? 'typing…'
+                : [
+                    '@${chat.peerUsername}',
+                    if (blocked)
+                      'Blocked'
+                    else if (!chat.accepted)
+                      'Message request'
+                    else if (timer != null)
+                      'Auto-delete: ${timerLabel(timer)}',
+                  ].join(' · ');
 
     final rows = messages.value;
     if (_focusPending && rows != null && _highlightId != null) {
@@ -294,8 +770,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                     if (saved)
                       CircleAvatar(
                         radius: 18,
-                        backgroundColor: Theme.of(context).colorScheme.primary,
-                        foregroundColor: Theme.of(context).colorScheme.onPrimary,
+                        backgroundColor: scheme.primary,
+                        foregroundColor: scheme.onPrimary,
                         child: const Icon(Icons.bookmark, size: 20),
                       )
                     else
@@ -306,7 +782,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(chat.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-                          if (subtitle != null) Text(subtitle, style: Theme.of(context).textTheme.labelSmall),
+                          if (subtitle != null)
+                            Text(
+                              subtitle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                                    color: typing && !saved && !blocked ? scheme.primary : null,
+                                  ),
+                            ),
                         ],
                       ),
                     ),
@@ -381,10 +865,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                       padding: const EdgeInsets.all(32),
                       child: Text(
                         saved
-                            ? 'Your personal notes. Messages and photos you save here stay in this phone\'s '
+                            ? 'Your personal notes. Messages, photos and files you save here stay in this phone\'s '
                                 'encrypted storage and are never sent to anyone, not even the server.'
                             : timer == null
-                                ? 'Messages and photos are end-to-end encrypted and stored only on your two phones.'
+                                ? 'Messages, photos, voice messages and files are end-to-end encrypted and stored '
+                                    'only on your two phones.'
                                 : 'New messages disappear ${timerLabel(timer)} after they are sent.',
                         textAlign: TextAlign.center,
                       ),
@@ -400,19 +885,32 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                   itemBuilder: (context, i) {
                     final m = rows[i];
                     final highlighted = m.id == _highlightId;
-                    final bubble = _MessageBubble(
+                    final messageReactions = reactions[m.id] ?? const <Reaction>[];
+                    final mine = messageReactions.where((r) => r.fromMe).firstOrNull?.emoji;
+                    final bubble = MessageBubble(
                       key: highlighted ? _focusKey : ValueKey(m.id),
                       message: m,
                       peerName: chat?.name ?? '',
                       quoted: m.replyTo == null ? null : byId[m.replyTo],
                       hasQuote: m.replyTo != null,
                       highlighted: highlighted,
-                      onLongPress: chat == null ? null : () => _showActions(m, chat, canSend: canSend),
+                      reactions: messageReactions,
+                      onRemoveReaction: canSend ? () => _react(m, null) : null,
+                      onOpenViewOnce: () => _openViewOnce(m),
+                      onLongPress: chat == null
+                          ? null
+                          : () => _showActions(m, chat, canSend: canSend, myReaction: mine),
                     );
                     if (!canSend || m.kind == MessageKind.system.name) return bubble;
                     return _SwipeToReply(
                       key: ValueKey('swipe-${m.id}'),
-                      onReply: () => setState(() => _replyTo = m),
+                      onReply: () => setState(() {
+                        _replyTo = m;
+                        if (_editing != null) {
+                          _editing = null;
+                          _composer.clear();
+                        }
+                      }),
                       child: bubble,
                     );
                   },
@@ -420,10 +918,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               },
             ),
           ),
-          if (_replyTo != null && canSend)
-            _ReplyPreview(
-              message: _replyTo!,
-              peerName: chat.name,
+          if (_editing != null && canSend)
+            _ComposerBanner(
+              title: 'Editing message',
+              text: _editing!.body,
+              icon: Icons.edit_outlined,
+              onCancel: _cancelEdit,
+            )
+          else if (_replyTo != null && canSend)
+            _ComposerBanner(
+              title: 'Replying to ${_replyTo!.fromMe ? 'yourself' : chat.name}',
+              text: messagePreview(_replyTo!),
               onCancel: () => setState(() => _replyTo = null),
             ),
           SafeArea(
@@ -438,58 +943,80 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                   )
                 : !canSend
                     ? const SizedBox(height: 8)
-                    : Padding(
-                        padding: const EdgeInsets.fromLTRB(4, 4, 8, 8),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            IconButton(
-                              tooltip: 'Send a photo',
-                              onPressed: _sending ? null : _sendPhoto,
-                              icon: const Icon(Icons.add_photo_alternate_outlined),
-                            ),
-                            Expanded(
-                              child: PrivateTextField(
-                                controller: _composer,
-                                minLines: 1,
-                                maxLines: 5,
-                                keyboardType: TextInputType.multiline,
-                                textCapitalization: TextCapitalization.sentences,
-                                decoration: InputDecoration(
-                                  hintText: 'Message',
-                                  isDense: true,
-                                  border: const OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(24))),
-                                  suffixIcon: IconButton(
-                                    tooltip: 'Emoji',
-                                    icon: const Icon(Icons.emoji_emotions_outlined),
-                                    onPressed: () async {
-                                      final emoji = await pickEmoji(context);
-                                      if (emoji != null) insertAtCursor(_composer, emoji);
-                                    },
+                    : _recording
+                        ? _RecordingBar(
+                            elapsed: _pendingClip == null
+                                ? _recorder.elapsed
+                                : Duration(milliseconds: _pendingClip!.durationMs),
+                            full: _recordingFull,
+                            busy: _sending,
+                            onCancel: _cancelRecording,
+                            onSend: () => _finishRecording(),
+                          )
+                        : Padding(
+                            padding: const EdgeInsets.fromLTRB(4, 4, 8, 8),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                IconButton(
+                                  tooltip: 'Attach a photo, file or location',
+                                  onPressed: _sending || _editing != null ? null : () => _attach(chat),
+                                  icon: const Icon(Icons.attach_file),
+                                ),
+                                Expanded(
+                                  child: PrivateTextField(
+                                    controller: _composer,
+                                    focusNode: _composerFocus,
+                                    minLines: 1,
+                                    maxLines: 5,
+                                    keyboardType: TextInputType.multiline,
+                                    textCapitalization: TextCapitalization.sentences,
+                                    onChanged: _onTyped,
+                                    decoration: InputDecoration(
+                                      hintText: 'Message',
+                                      isDense: true,
+                                      border: const OutlineInputBorder(
+                                        borderRadius: BorderRadius.all(Radius.circular(24)),
+                                      ),
+                                      suffixIcon: IconButton(
+                                        tooltip: 'Emoji',
+                                        icon: const Icon(Icons.emoji_emotions_outlined),
+                                        onPressed: () async {
+                                          final emoji = await pickEmoji(context);
+                                          if (emoji != null) insertAtCursor(_composer, emoji);
+                                        },
+                                      ),
+                                    ),
                                   ),
                                 ),
-                              ),
+                                const SizedBox(width: 4),
+                                if (!_hasText && _editing == null)
+                                  IconButton.filled(
+                                    tooltip: 'Record a voice message',
+                                    onPressed: _sending ? null : _startRecording,
+                                    icon: const Icon(Icons.mic_none),
+                                  )
+                                else
+                                  IconButton.filled(
+                                    tooltip: _editing != null ? 'Save' : 'Send',
+                                    onPressed: _sending ? null : _send,
+                                    icon: _sending
+                                        ? const SizedBox(
+                                            width: 18,
+                                            height: 18,
+                                            child: CircularProgressIndicator(strokeWidth: 2),
+                                          )
+                                        : Icon(_editing != null ? Icons.check : Icons.send),
+                                  ),
+                              ],
                             ),
-                            const SizedBox(width: 4),
-                            IconButton.filled(
-                              tooltip: 'Send',
-                              onPressed: _sending ? null : _send,
-                              icon: _sending
-                                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                                  : const Icon(Icons.send),
-                            ),
-                          ],
-                        ),
-                      ),
+                          ),
           ),
         ],
       ),
     );
   }
 }
-
-/// Short text describing a message, for quotes and lists.
-String messagePreview(Message m) => m.kind == MessageKind.image.name ? 'Photo' : m.body.replaceAll('\n', ' ');
 
 /// Swipe a message to the right to reply to it (own and received messages).
 /// The bubble follows the finger up to [_max] px; past [_trigger] a reply
@@ -567,11 +1094,13 @@ class _SwipeToReplyState extends State<_SwipeToReply> with SingleTickerProviderS
   }
 }
 
-class _ReplyPreview extends StatelessWidget {
-  const _ReplyPreview({required this.message, required this.peerName, required this.onCancel});
+/// The strip above the composer while replying to or editing a message.
+class _ComposerBanner extends StatelessWidget {
+  const _ComposerBanner({required this.title, required this.text, required this.onCancel, this.icon});
 
-  final Message message;
-  final String peerName;
+  final String title;
+  final String text;
+  final IconData? icon;
   final VoidCallback onCancel;
 
   @override
@@ -587,201 +1116,71 @@ class _ReplyPreview extends StatelessWidget {
       ),
       child: Row(
         children: [
+          if (icon != null) ...[Icon(icon, size: 18, color: scheme.primary), const SizedBox(width: 8)],
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'Replying to ${message.fromMe ? 'yourself' : peerName}',
-                  style: Theme.of(context).textTheme.labelMedium?.copyWith(color: scheme.primary),
-                ),
-                Text(messagePreview(message), maxLines: 1, overflow: TextOverflow.ellipsis),
+                Text(title, style: Theme.of(context).textTheme.labelMedium?.copyWith(color: scheme.primary)),
+                Text(text.replaceAll('\n', ' '), maxLines: 1, overflow: TextOverflow.ellipsis),
               ],
             ),
           ),
-          IconButton(tooltip: 'Cancel reply', icon: const Icon(Icons.close), onPressed: onCancel),
+          IconButton(tooltip: 'Cancel', icon: const Icon(Icons.close), onPressed: onCancel),
         ],
       ),
     );
   }
 }
 
-class _MessageBubble extends StatelessWidget {
-  const _MessageBubble({
-    super.key,
-    required this.message,
-    required this.peerName,
-    required this.quoted,
-    required this.hasQuote,
-    required this.highlighted,
-    required this.onLongPress,
+/// Shown instead of the composer while a voice message is recorded.
+class _RecordingBar extends StatelessWidget {
+  const _RecordingBar({
+    required this.elapsed,
+    required this.full,
+    required this.busy,
+    required this.onCancel,
+    required this.onSend,
   });
 
-  final Message message;
-  final String peerName;
-
-  /// The replied-to message, if it still exists on this phone.
-  final Message? quoted;
-  final bool hasQuote;
-  final bool highlighted;
-  final VoidCallback? onLongPress;
+  final Duration elapsed;
+  final bool full;
+  final bool busy;
+  final VoidCallback onCancel;
+  final VoidCallback onSend;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final text = Theme.of(context).textTheme;
-    if (message.kind == MessageKind.system.name) {
-      return GestureDetector(
-        onLongPress: onLongPress,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          child: Center(
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: BoxDecoration(
-                color: scheme.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Text(message.body, textAlign: TextAlign.center, style: text.labelMedium),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 4, 8, 8),
+      child: Row(
+        children: [
+          IconButton(
+            tooltip: 'Delete recording',
+            onPressed: busy ? null : onCancel,
+            icon: Icon(Icons.delete_outline, color: scheme.error),
+          ),
+          Icon(Icons.fiber_manual_record, color: full ? scheme.outline : scheme.error, size: 14),
+          const SizedBox(width: 8),
+          Text(formatDuration(elapsed), style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              full ? 'Limit of ${MessageService.maxVoiceDuration.inMinutes} minutes reached' : 'Recording…',
+              style: Theme.of(context).textTheme.bodySmall,
+              overflow: TextOverflow.ellipsis,
             ),
           ),
-        ),
-      );
-    }
-    final mine = message.fromMe;
-    final status = parseStatus(message.status);
-    final meta = <Widget>[
-      if (message.expiresAt != null) Icon(Icons.timer_outlined, size: 12, color: scheme.outline),
-      Text(formatClock(context, message.sentAt), style: text.labelSmall?.copyWith(color: scheme.outline)),
-      if (mine) _StatusIcon(status: status),
-    ];
-    final isImage = message.kind == MessageKind.image.name;
-    final background = highlighted
-        ? scheme.tertiaryContainer
-        : mine
-            ? scheme.primaryContainer
-            : scheme.surfaceContainerHigh;
-    return Align(
-      alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.78),
-        child: GestureDetector(
-          onLongPress: onLongPress,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 300),
-            margin: const EdgeInsets.symmetric(vertical: 3),
-            padding: EdgeInsets.fromLTRB(isImage ? 4 : 12, isImage ? 4 : 8, isImage ? 4 : 12, 6),
-            decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(16)),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (hasQuote) _Quote(quoted: quoted, peerName: peerName),
-                if (isImage)
-                  _PhotoThumbnail(messageId: message.id)
-                else
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      message.body,
-                      // A few emojis on their own are shown big.
-                      style: isEmojiOnly(message.body) ? const TextStyle(fontSize: 36, height: 1.2) : null,
-                    ),
-                  ),
-                const SizedBox(height: 2),
-                Padding(
-                  padding: EdgeInsets.only(right: isImage ? 6 : 0),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [for (final w in meta) Padding(padding: const EdgeInsets.only(left: 4), child: w)],
-                  ),
-                ),
-              ],
-            ),
+          IconButton.filled(
+            tooltip: 'Send voice message',
+            onPressed: busy ? null : onSend,
+            icon: busy
+                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.send),
           ),
-        ),
+        ],
       ),
     );
-  }
-}
-
-class _Quote extends StatelessWidget {
-  const _Quote({required this.quoted, required this.peerName});
-
-  final Message? quoted;
-  final String peerName;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final q = quoted;
-    return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.only(bottom: 4),
-      padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
-      decoration: BoxDecoration(
-        color: scheme.surface.withValues(alpha: 0.5),
-        borderRadius: BorderRadius.circular(8),
-        border: Border(left: BorderSide(color: scheme.primary, width: 3)),
-      ),
-      child: q == null
-          ? Text('Message no longer available', style: TextStyle(fontStyle: FontStyle.italic, color: scheme.outline))
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  q.fromMe ? 'You' : peerName,
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(color: scheme.primary),
-                ),
-                Text(messagePreview(q), maxLines: 2, overflow: TextOverflow.ellipsis),
-              ],
-            ),
-    );
-  }
-}
-
-class _PhotoThumbnail extends ConsumerWidget {
-  const _PhotoThumbnail({required this.messageId});
-
-  final String messageId;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final media = ref.watch(mediaProvider(messageId)).value;
-    const width = 240.0;
-    if (media == null) {
-      return const SizedBox(width: width, height: 180, child: Center(child: Icon(Icons.image_outlined)));
-    }
-    final height = (width * media.height / max(media.width, 1)).clamp(80.0, 360.0);
-    final cacheWidth = (width * MediaQuery.of(context).devicePixelRatio).round();
-    return GestureDetector(
-      onTap: () => Navigator.of(context).push(
-        MaterialPageRoute<void>(builder: (_) => PhotoViewer(bytes: media.bytes)),
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(12),
-        child: Image.memory(media.bytes, width: width, height: height, fit: BoxFit.cover, cacheWidth: cacheWidth),
-      ),
-    );
-  }
-}
-
-class _StatusIcon extends StatelessWidget {
-  const _StatusIcon({required this.status});
-
-  final MessageStatus status;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final (IconData icon, Color color, String label) = switch (status) {
-      MessageStatus.pending => (Icons.schedule, scheme.outline, 'Waiting to send'),
-      MessageStatus.sent => (Icons.check, scheme.outline, 'Sent'),
-      MessageStatus.delivered => (Icons.done_all, scheme.outline, 'Delivered'),
-      MessageStatus.read => (Icons.done_all, scheme.primary, 'Read'),
-      MessageStatus.failed => (Icons.error_outline, scheme.error, 'Not delivered'),
-      MessageStatus.received => (Icons.check, scheme.outline, 'Received'),
-    };
-    return Semantics(label: label, child: Icon(icon, size: 14, color: color));
   }
 }
