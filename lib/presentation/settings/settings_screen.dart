@@ -135,6 +135,12 @@ class SettingsScreen extends ConsumerWidget {
             title: const Text('Privacy policy'),
             onTap: () => open(const PrivacyPolicyScreen()),
           ),
+          ListTile(
+            leading: const Icon(Icons.gavel_outlined),
+            title: const Text('Terms of use'),
+            subtitle: const Text('What is not allowed, and how to report it'),
+            onTap: () => open(const TermsScreen()),
+          ),
           const Divider(),
           const _Header('Support BVM'),
           ListTile(
@@ -143,7 +149,7 @@ class SettingsScreen extends ConsumerWidget {
             subtitle: const Text('Share your username and the download link'),
             onTap: () => inviteFriend(ref),
           ),
-          const SupportCard(),
+          if (SupportCard.visible) const SupportCard(),
           AboutListTile(
             icon: const Icon(Icons.info_outline),
             applicationName: 'BVM',

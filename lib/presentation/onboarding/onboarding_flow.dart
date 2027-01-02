@@ -6,16 +6,21 @@ import '../../app/account_service.dart';
 import '../../data/remote/supabase_backend.dart';
 import '../providers.dart';
 import '../session_controller.dart';
+import '../settings/privacy_policy_screen.dart';
 import '../util/format.dart';
 import '../widgets/common.dart';
 import '../widgets/private_text_field.dart';
 import 'password_form.dart';
 
-enum _Step { welcome, email, code, profile, restore, passwords }
+enum _Step { welcome, email, code, reviewPassword, profile, restore, passwords }
 
 /// Registration: e-mail (OTP) -> username, name + phone -> passwords.
 /// An existing account on a new phone types its app password instead, which
 /// restores the passwords, profile and contacts from the encrypted backup.
+///
+/// The e-mail step asks the user to accept the terms of use and confirm the
+/// minimum age. The Google Play review account (REVIEW_EMAIL) gets a
+/// password step instead of the e-mail code.
 class OnboardingFlow extends ConsumerStatefulWidget {
   const OnboardingFlow({super.key});
 
@@ -34,6 +39,8 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow> {
   final _displayName = TextEditingController();
   final _phone = TextEditingController();
   final _restorePassword = TextEditingController();
+  final _reviewPassword = TextEditingController();
+  bool _acceptedTerms = false;
 
   MyProfile? _existing;
 
@@ -42,10 +49,34 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow> {
   @override
   void dispose() {
     _restorePassword.clear();
-    for (final c in [_email, _code, _username, _displayName, _phone, _restorePassword]) {
+    _reviewPassword.clear();
+    for (final c in [_email, _code, _username, _displayName, _phone, _restorePassword, _reviewPassword]) {
       c.dispose();
     }
     super.dispose();
+  }
+
+  void _openDocument(Widget screen) =>
+      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
+
+  /// Where to go once signed in: restore, passwords, or a new profile.
+  void _afterSignIn(MyProfile? existing) {
+    _existing = existing;
+    if (existing == null) {
+      _go(_Step.profile);
+    } else {
+      _go(_account.hasRemoteBackup ? _Step.restore : _Step.passwords);
+    }
+  }
+
+  Future<void> _signInReview() async {
+    final password = _reviewPassword.text;
+    if (password.isEmpty) return;
+    await _run(() async {
+      final existing = await _account.signInWithReviewPassword(_email.text, password);
+      _reviewPassword.clear();
+      _afterSignIn(existing);
+    });
   }
 
   Future<void> _run(Future<void> Function() action) async {
@@ -73,6 +104,16 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow> {
       setState(() => _error = 'Enter a valid e-mail address.');
       return;
     }
+    if (!_acceptedTerms) {
+      setState(() => _error = 'Please confirm your age and accept the Terms of use to continue.');
+      return;
+    }
+    await _account.acceptTerms();
+    if (AccountService.isReviewEmail(email)) {
+      _reviewPassword.clear();
+      _go(_Step.reviewPassword);
+      return;
+    }
     await _run(() async {
       await _account.sendSignInCode(email);
       _code.clear();
@@ -87,12 +128,7 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow> {
       return;
     }
     await _run(() async {
-      _existing = await _account.verifySignInCode(_email.text, code);
-      if (_existing == null) {
-        _go(_Step.profile);
-      } else {
-        _go(_account.hasRemoteBackup ? _Step.restore : _Step.passwords);
-      }
+      _afterSignIn(await _account.verifySignInCode(_email.text, code));
     });
   }
 
@@ -194,8 +230,49 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow> {
             autofocus: true,
             onSubmitted: (_) => _sendCode(),
           ),
+          const SizedBox(height: 12),
+          CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            controlAffinity: ListTileControlAffinity.leading,
+            value: _acceptedTerms,
+            onChanged: _busy ? null : (value) => setState(() => _acceptedTerms = value ?? false),
+            title: const Text(
+              'I am at least 13 years old and I agree to the Terms of use. I will not share abusive or '
+              'illegal content; abuse can be reported and gets accounts suspended.',
+            ),
+          ),
+          Wrap(
+            spacing: 4,
+            children: [
+              TextButton(onPressed: () => _openDocument(const TermsScreen()), child: const Text('Terms of use')),
+              TextButton(
+                onPressed: () => _openDocument(const PrivacyPolicyScreen()),
+                child: const Text('Privacy policy'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          BusyButton(label: 'Continue', busy: _busy, onPressed: _acceptedTerms ? _sendCode : null),
+        ],
+      _Step.reviewPassword => [
+          Text('Review account', style: text.headlineSmall),
+          const SizedBox(height: 8),
+          Text(
+            '${AccountService.normalizeEmail(_email.text)} is the account for app review. It signs in with '
+            'its password instead of an e-mail code.',
+          ),
           const SizedBox(height: 20),
-          BusyButton(label: 'Send code', busy: _busy, onPressed: _sendCode),
+          PrivateTextField(
+            controller: _reviewPassword,
+            label: 'Review sign-in password',
+            obscure: true,
+            autofocus: true,
+            enabled: !_busy,
+            onSubmitted: (_) => _signInReview(),
+          ),
+          const SizedBox(height: 16),
+          BusyButton(label: 'Sign in', busy: _busy, onPressed: _signInReview),
+          TextButton(onPressed: _busy ? null : () => _go(_Step.email), child: const Text('Use another e-mail')),
         ],
       _Step.code => [
           Text('Check your e-mail', style: text.headlineSmall),

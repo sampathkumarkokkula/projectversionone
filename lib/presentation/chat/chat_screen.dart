@@ -846,7 +846,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                 'messages or your profile picture until you accept.',
               ),
               actions: [
-                TextButton(onPressed: () => reportSpamWithConfirm(context, ref, chat), child: const Text('Report spam')),
+                TextButton(onPressed: () => reportSpamWithConfirm(context, ref, chat), child: const Text('Report')),
                 TextButton(onPressed: () => blockWithConfirm(context, ref, chat), child: const Text('Block')),
                 TextButton(
                   onPressed: () => ref.read(servicesProvider).messages.acceptChat(chat.peerId),

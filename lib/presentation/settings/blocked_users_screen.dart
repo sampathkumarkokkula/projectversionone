@@ -65,7 +65,7 @@ class _BlockedUsersScreenState extends ConsumerState<BlockedUsersScreen> {
                       child: Padding(
                         padding: EdgeInsets.all(32),
                         child: Text(
-                          'Nobody is blocked. Block someone from their chat, or report spam from a message request.',
+                          'Nobody is blocked. Block or report someone from their chat or from a message request.',
                           textAlign: TextAlign.center,
                         ),
                       ),

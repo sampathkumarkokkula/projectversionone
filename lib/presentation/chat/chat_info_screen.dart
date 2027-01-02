@@ -15,7 +15,7 @@ final _ownSigningKeyProvider = FutureProvider.autoDispose<String>(
 
 /// Contact details: picture, auto-delete setting, the safety number used to
 /// verify end-to-end encryption in person, and the safety actions (block,
-/// report spam, delete chat).
+/// report, delete chat).
 class ChatInfoScreen extends ConsumerWidget {
   const ChatInfoScreen({super.key, required this.chatId});
 
@@ -93,8 +93,8 @@ class ChatInfoScreen extends ConsumerWidget {
                     ),
                   ListTile(
                     leading: Icon(Icons.report_outlined, color: scheme.error),
-                    title: Text('Report spam', style: TextStyle(color: scheme.error)),
-                    subtitle: const Text('Blocks them and deletes this chat'),
+                    title: Text('Report ${chat.name}', style: TextStyle(color: scheme.error)),
+                    subtitle: const Text('Spam, harassment or other abuse. Blocks them and deletes this chat'),
                     onTap: () => reportSpamWithConfirm(context, ref, chat),
                   ),
                 ],

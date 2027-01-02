@@ -4,14 +4,19 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/env.dart';
 import '../widgets/common.dart';
 
-/// "Support BVM": an invitation to donate, shown in Settings.
+/// "Support BVM": an invitation to donate, shown in Settings of the website
+/// APK only ([Env.donationsAllowed]).
 ///
-/// Google Play treats a tip as a peer-to-peer payment (no Play billing) only
-/// when all of it goes to the developer and it unlocks nothing. So this card
-/// only opens the donation page in the browser; the app never asks whether
-/// someone donated and treats everyone the same.
+/// Google Play's payments policy exempts only tax-exempt donations from Play
+/// billing, and apps have been removed over donation buttons, so the Play
+/// build shows nothing here. The card only opens the donation page in the
+/// browser; the app never asks whether someone donated and treats everyone
+/// the same.
 class SupportCard extends StatelessWidget {
   const SupportCard({super.key});
+
+  /// Whether this build shows the card at all.
+  static bool get visible => Env.donationsAllowed;
 
   Future<void> _open(BuildContext context, Uri uri) async {
     final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);

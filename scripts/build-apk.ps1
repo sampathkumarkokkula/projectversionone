@@ -44,7 +44,9 @@ try {
     }
 
     $pubspecVersion = (Select-String -Path 'pubspec.yaml' -Pattern '^version:\s*(\S+)').Matches[0].Groups[1].Value
-    $buildArgs = @('build', 'apk', '--release', '--no-pub', '--obfuscate', '--split-debug-info=build\symbols', "--dart-define=APP_VERSION=$pubspecVersion")
+    # DISTRIBUTION=website: this APK is for the website download and may show
+    # the donation card. Play uploads come from build-aab.ps1 only.
+    $buildArgs = @('build', 'apk', '--release', '--no-pub', '--obfuscate', '--split-debug-info=build\symbols', "--dart-define=APP_VERSION=$pubspecVersion", '--dart-define=DISTRIBUTION=website')
     if ($SplitPerAbi) { $buildArgs += '--split-per-abi' }
     if (Test-Path $envFile) { $buildArgs += "--dart-define-from-file=$envFile" }
     flutter @buildArgs

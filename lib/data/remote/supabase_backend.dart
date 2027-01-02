@@ -121,6 +121,13 @@ class SupabaseBackend implements RelayApi, DirectoryApi {
     if (response.session == null) throw const AuthException('Verification failed');
   }
 
+  /// Password sign-in. Only the Google Play review account has a password
+  /// (set in the dashboard); AccountService refuses other addresses.
+  Future<void> signInWithPassword(String email, String password) async {
+    final response = await _client.auth.signInWithPassword(email: email, password: password);
+    if (response.session == null) throw const AuthException('Sign-in failed');
+  }
+
   Future<void> signOutLocally() => _client.auth.signOut(scope: SignOutScope.local);
 
   /// Revokes the sessions of every other phone signed in to this account.

@@ -88,5 +88,7 @@ flutter:
   assets:
     # Shown in Settings > Privacy policy; single source of the policy text.
     - PRIVACY_POLICY.md
+    # Shown at sign-up and in Settings > Terms of use; also on the website.
+    - TERMS.md
     # Licence notices of the Rust crates in libbvm_olm.so (scripts/rust-licenses.ps1).
     - assets/licenses/rust_crates.txt

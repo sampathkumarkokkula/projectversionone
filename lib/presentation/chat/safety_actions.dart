@@ -52,14 +52,18 @@ Future<void> unblockWithConfirm(BuildContext context, WidgetRef ref, Chat chat) 
   }
 }
 
-/// Report + block + delete the chat, then leave the chat screen.
+/// Report (spam, harassment or anything else against the terms of use) +
+/// block + delete the chat, then leave the chat screen.
 Future<void> reportSpamWithConfirm(BuildContext context, WidgetRef ref, Chat chat) async {
   final ok = await _confirm(
     context,
-    'Report ${chat.name} as spam?',
-    'They will be blocked and this chat deleted from your phone. Your report contains no messages '
-        '(they stay end-to-end encrypted). Accounts reported by several people are suspended and '
-        'their e-mail address is banned.',
+    'Report ${chat.name}?',
+    'Report spam, harassment, threats or anything else that breaks the Terms of use. They will be '
+        'blocked and this chat deleted from your phone. The report tells BVM only which account you '
+        'reported: messages stay end-to-end encrypted. Accounts reported by several people are '
+        'restricted and reviewed, and suspended if they break the terms.\n\n'
+        'For child safety, threats of violence or other serious harm, also write to '
+        'bvm.apps.official@gmail.com. If someone is in danger, contact the police.',
     'Report and block',
     danger: true,
   );

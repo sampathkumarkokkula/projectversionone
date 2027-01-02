@@ -87,6 +87,7 @@ String describeError(Object error) {
     if (error.statusCode == '429' || code.contains('rate_limit')) {
       return 'Too many requests. Wait a minute and try again.';
     }
+    if (code.contains('invalid_credentials')) return 'Wrong password.';
     if (error.message.contains('cannot be used')) return 'This e-mail address can\'t be used with BVM.';
     return 'Sign-in failed. Check the code and try again.';
   }

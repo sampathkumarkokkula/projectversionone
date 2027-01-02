@@ -26,9 +26,26 @@ abstract final class Env {
   /// About (not required: no dependency is copyleft-licensed).
   static const String sourceCodeUrl = String.fromEnvironment('SOURCE_CODE_URL');
 
-  /// Optional https link to a donation page (Settings > Support BVM). Empty:
-  /// the card says donations open soon.
+  /// Where this build is distributed: 'website' (scripts/build-apk.ps1) or
+  /// 'play' (scripts/build-aab.ps1). Empty for `flutter run` builds.
+  static const String distribution = String.fromEnvironment('DISTRIBUTION');
+
+  /// The donation card exists only in the APK from the website. Google Play
+  /// exempts only tax-exempt donations from Play billing and has removed
+  /// apps over donation buttons, so the Play build asks for no money at all.
+  static bool get donationsAllowed => distribution == 'website';
+
+  /// Optional https link to a donation page (Settings > Support BVM, website
+  /// APK only). Empty: the card says donations open soon.
   static const String donationUrl = String.fromEnvironment('DONATION_URL');
+
+  /// Optional: the e-mail of the account given to Google Play's reviewers
+  /// (Play Console > App content > App access). That one address signs in
+  /// with a password set in the Supabase dashboard instead of an e-mail
+  /// code, because reviewers cannot receive codes. Every other address
+  /// keeps using codes; the server accepts passwords only for accounts that
+  /// have one, and no normal account has one.
+  static const String reviewEmail = String.fromEnvironment('REVIEW_EMAIL');
 
   /// [donationUrl] when it is a valid https link, otherwise null.
   static Uri? get donationUri {

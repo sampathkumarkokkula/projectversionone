@@ -50,9 +50,10 @@ Status: **milestone M1 (release APK), feature update v2**. See
 ### Safety
 | Feature | How it works |
 |---|---|
-| Message requests | A chat started by someone new arrives as a **request** (Accept / Block / Report spam). Until you accept or reply, they get no delivery or read receipts and not your profile picture. |
+| Message requests | A chat started by someone new arrives as a **request** (Accept / Block / Report). Until you accept or reply, they get no delivery or read receipts and not your profile picture. |
 | Block a user | Chat info or the request banner. The server drops everything they send you from then on (they are not told), and queued envelopes from them are deleted. Settings > Blocked users lists and unblocks them, also after moving to a new phone. |
-| Report spam | Blocks the user and deletes the chat. Reports contain no messages (end-to-end encryption stays intact). An account reported by **5 different people** (with accounts at least a day old) within 30 days is **suspended**: it cannot send, start chats or be found, and its e-mail address is banned (stored only as a hash). |
+| Report | Chat info > Report, or Report on a message request: for spam, harassment or anything else against the terms of use. Blocks the user and deletes the chat. Reports contain no messages (end-to-end encryption stays intact). An account reported by **5 different people** (with accounts at least a few days old) is **restricted**: it cannot be found or start new chats. Suspension (and the e-mail ban) is the operator's decision (`private.suspend_user`). The dialog points serious cases (child safety, threats) to the contact e-mail. |
+| Terms of use | `TERMS.md`: accepted with a checkbox, together with the 13+ age confirmation, before the first sign-in code is sent; shown in Settings > Terms of use and on the website (`terms.html`). |
 | Blocked e-mails and domains | Common throw-away e-mail domains (mailinator, 10minutemail, yopmail, ...) cannot register. The operator can ban more addresses or domains from the SQL editor (see section 2). With the optional Auth hook, banned addresses do not even receive a sign-in code. |
 | Delete a chat | Chat info > Delete chat removes it from this phone only. |
 | Delete my account | Settings > Delete my account: directory entry, keys, push and inbox tokens, encrypted phone number, e-mail, blocks, reports and waiting envelopes are removed from the server, and everything on the phone is erased. |
@@ -75,7 +76,8 @@ Status: **milestone M1 (release APK), feature update v2**. See
 | Device hardening | Screenshots and screen recording blocked, blank app-switcher preview, no cloud backup or device transfer, incognito keyboard, no online status or last seen, no contact upload. |
 | Safety number | Chat info shows a 60-digit number to compare in person; key changes are announced in the chat. |
 | One phone per account | Signing in on a new phone moves the account; the old phone stops sending and receiving and can take it back with an e-mail code. |
-| Support BVM | Settings > Support BVM: an invitation to donate that opens `DONATION_URL` from `.env` in the browser ("Donations open soon" while it is empty). Donating unlocks nothing. |
+| Support BVM | Settings > Support BVM, **website APK only** (`build-apk.ps1` sets `DISTRIBUTION=website`): an invitation to donate that opens `DONATION_URL` from `.env` in the browser ("Donations open soon" while it is empty). Donating unlocks nothing. The Play build (`build-aab.ps1`, `DISTRIBUTION=play`) has no donation card, because Google Play allows in-app donation links only for tax-exempt charities. |
+| Review account | `REVIEW_EMAIL` in `.env`: that one address signs in with a password set in the Supabase dashboard instead of an e-mail code, for Google Play's reviewers (docs/PLAY_RELEASE.md, "Sign-in for reviewers"). |
 | Encrypted account backup | Signing in again (new phone, reinstall) asks for your **existing** app password instead of a new one. It restores both passwords, your name, picture, contact list, timers and blocks; **chat history is never backed up**, so chats come back empty. The phone encrypts the backup with a key derived from your password (Argon2id + AES-256-GCM); the server stores two same-size copies and cannot tell whether a secondary password exists. Restoring with the secondary password behaves like a duress unlock. "Start fresh" skips the backup if you forgot the password. |
 
 ## Costs

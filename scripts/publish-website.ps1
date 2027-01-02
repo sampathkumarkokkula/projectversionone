@@ -232,9 +232,15 @@ $index = $index.Replace('{{DOWNLOAD_BUTTON}}', $download).Replace('{{DOWNLOAD_ME
 $index = $index.Replace('{{SUPPORT_BLOCK}}', $support).Replace('{{YEAR}}', $year).Replace('{{CONTACT}}', $contactHtml)
 Write-Utf8 (Join-Path $outDir 'index.html') $index
 
-$policy = Convert-Markdown (Read-Utf8 (Join-Path $root 'PRIVACY_POLICY.md'))
-$privacy = (Read-Utf8 (Join-Path $src 'privacy.html')).Replace('{{POLICY_HTML}}', $policy).Replace('{{YEAR}}', $year).Replace('{{CONTACT}}', $contactHtml)
-Write-Utf8 (Join-Path $outDir 'privacy.html') $privacy
+# privacy.html and terms.html share one page template (website\privacy.html).
+$docTemplate = Read-Utf8 (Join-Path $src 'privacy.html')
+foreach ($doc in @(
+        @{ Source = 'PRIVACY_POLICY.md'; Target = 'privacy.html'; Title = 'Privacy policy' },
+        @{ Source = 'TERMS.md'; Target = 'terms.html'; Title = 'Terms of use' })) {
+    $docHtml = Convert-Markdown (Read-Utf8 (Join-Path $root $doc.Source))
+    $page = $docTemplate.Replace('{{POLICY_HTML}}', $docHtml).Replace('{{TITLE}}', $doc.Title).Replace('{{YEAR}}', $year).Replace('{{CONTACT}}', $contactHtml)
+    Write-Utf8 (Join-Path $outDir $doc.Target) $page
+}
 Write-Host "==> Site built: $outDir\index.html"
 
 if ($BuildOnly) { return }

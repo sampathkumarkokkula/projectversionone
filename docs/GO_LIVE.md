@@ -141,7 +141,12 @@ one phone and an emulator with a "Google Play" image) and two accounts.
   name, picture and both passwords are back, chats empty; the other phone sees
   the security-code notice and messages flow again.
 - [ ] "Start fresh" and "Forgot password".
-- [ ] Block, unblock, report spam; message request banner.
+- [ ] Block, unblock, report; message request banner.
+- [ ] Sign-up: Continue stays disabled until the terms box is ticked; Terms
+  of use and Privacy policy open from there and from Settings.
+- [ ] Website APK shows Settings > Support BVM; a build from
+  `build-aab.ps1` (install it with `bundletool`, or check the closed-test
+  install) does not.
 - [ ] Username change; delete my account.
 - [ ] Airplane mode: messages queue and go out when back online.
 

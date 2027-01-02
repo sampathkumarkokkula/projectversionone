@@ -31,11 +31,18 @@ class _ReconnectScreenState extends ConsumerState<ReconnectScreen> {
   String? _error;
   String? _email;
 
+  /// The Google Play review account signs in with its password (no code).
+  bool _review = false;
+
   @override
   void initState() {
     super.initState();
-    unawaited(ref.read(servicesProvider).account.maskedEmail().then((value) {
+    final account = ref.read(servicesProvider).account;
+    unawaited(account.maskedEmail().then((value) {
       if (mounted) setState(() => _email = value);
+    }));
+    unawaited(account.isReviewAccount().then((value) {
+      if (mounted) setState(() => _review = value);
     }));
   }
 
@@ -66,11 +73,16 @@ class _ReconnectScreenState extends ConsumerState<ReconnectScreen> {
 
   Future<void> _verify() => _run(() async {
         final account = ref.read(servicesProvider).account;
-        if (widget.takeOver) {
+        if (_review) {
+          widget.takeOver
+              ? await account.takeOverWithReviewPassword(_code.text)
+              : await account.reconnectWithReviewPassword(_code.text);
+        } else if (widget.takeOver) {
           await account.takeOverAccount(_code.text);
         } else {
           await account.reconnect(_code.text);
         }
+        _code.clear();
         unawaited(ref.read(runtimeProvider).restart());
         if (mounted) Navigator.of(context).pop();
       });
@@ -90,9 +102,25 @@ class _ReconnectScreenState extends ConsumerState<ReconnectScreen> {
             ),
             const SizedBox(height: 12),
           ],
-          Text('We will send a one-time code to ${_email ?? 'your e-mail address'}.'),
-          const SizedBox(height: 16),
-          if (!_sent)
+          if (_review) ...[
+            const Text('Review account: enter its sign-in password.'),
+            const SizedBox(height: 16),
+            PrivateTextField(
+              controller: _code,
+              label: 'Review sign-in password',
+              obscure: true,
+              autofocus: true,
+              onSubmitted: (_) => _verify(),
+            ),
+            const SizedBox(height: 12),
+            BusyButton(label: 'Sign in', busy: _busy, onPressed: _verify),
+          ] else ...[
+            Text('We will send a one-time code to ${_email ?? 'your e-mail address'}.'),
+            const SizedBox(height: 16),
+          ],
+          if (_review)
+            const SizedBox.shrink()
+          else if (!_sent)
             BusyButton(label: 'Send code', busy: _busy, onPressed: _send)
           else ...[
             PrivateTextField(

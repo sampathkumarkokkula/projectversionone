@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import '../core/env.dart';
 import '../core/ids.dart';
 import '../core/log.dart';
 import '../data/local/app_database.dart';
@@ -169,11 +170,47 @@ class AccountService {
 
   Future<void> sendSignInCode(String email) => _sendCodeLimited(normalizeEmail(email), createUser: true);
 
+  /// Version of TERMS.md the user accepted at sign-up (raise it when the
+  /// terms change materially).
+  static const String termsVersion = '2027-01-02';
+  static const _termsAcceptedKey = 'terms.accepted';
+
+  /// Remembers on this phone which terms version was accepted, and when.
+  Future<void> acceptTerms() =>
+      db.write(_termsAcceptedKey, '$termsVersion@${DateTime.now().toUtc().toIso8601String()}');
+
+  /// True for the Google Play review account ([Env.reviewEmail]), which
+  /// signs in with a password because reviewers cannot receive e-mail codes.
+  static bool isReviewEmail(String email) {
+    final review = normalizeEmail(Env.reviewEmail);
+    return review.isNotEmpty && emailPattern.hasMatch(review) && normalizeEmail(email) == review;
+  }
+
+  /// Whether this phone's account is the review account.
+  Future<bool> isReviewAccount() async {
+    final email = await db.read(_selfEmail);
+    return email != null && isReviewEmail(email);
+  }
+
+  /// Signs in the review account with its password (set in the Supabase
+  /// dashboard) and returns its profile, like [verifySignInCode]. Refuses
+  /// every other address, so normal accounts can only use e-mail codes.
+  Future<MyProfile?> signInWithReviewPassword(String email, String password) async {
+    final normalized = normalizeEmail(email);
+    if (!isReviewEmail(normalized)) throw StateError('password sign-in is only for the review account');
+    await backend.signInWithPassword(normalized, password);
+    return _afterSignIn(normalized);
+  }
+
   /// Verifies the code and returns the existing profile (new device) or null
   /// (a username still has to be chosen).
   Future<MyProfile?> verifySignInCode(String email, String code) async {
     final normalized = normalizeEmail(email);
     await _verifyCodeLimited(normalized, code);
+    return _afterSignIn(normalized);
+  }
+
+  Future<MyProfile?> _afterSignIn(String normalized) async {
     await db.write(_selfEmail, normalized);
     final profile = await backend.myProfile();
     _remoteBackup = null;
@@ -349,6 +386,24 @@ class AccountService {
     final email = await db.read(_selfEmail);
     if (email == null) throw StateError('no e-mail on record');
     await _verifyCodeLimited(email, code);
+    await _checkSameAccount();
+  }
+
+  /// [reconnect] for the review account, with its password instead of a code.
+  Future<void> reconnectWithReviewPassword(String password) async {
+    final email = await db.read(_selfEmail);
+    if (email == null || !isReviewEmail(email)) throw StateError('not the review account');
+    await backend.signInWithPassword(email, password);
+    await _checkSameAccount();
+  }
+
+  /// [takeOverAccount] for the review account.
+  Future<void> takeOverWithReviewPassword(String password) async {
+    await reconnectWithReviewPassword(password);
+    await _becomeCurrentDevice();
+  }
+
+  Future<void> _checkSameAccount() async {
     if (backend.userId != await db.read(_selfId)) {
       await backend.signOutLocally();
       throw StateError('the code belongs to a different account');

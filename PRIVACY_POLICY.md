@@ -1,6 +1,6 @@
 # BVM Privacy Policy
 
-Last updated: 31 December 2026.
+Last updated: 2 January 2027. The rules for using BVM are in the Terms of Use.
 
 ## Summary
 
@@ -30,7 +30,7 @@ BVM, bvm.apps.official@gmail.com
 | Encrypted profile picture | Showing your picture to people you chat with | Ciphertext only, sent to each of your chats like a message; we cannot see it and do not keep it | Until delivered |
 | Username change time | Limiting changes to one per 24 hours | Directory | Until you delete your account |
 | Your block list | Not delivering messages from people you blocked | Who blocked whom; not visible to other users and the blocked person is not told | Until you unblock or delete your account |
-| Spam reports | Suspending accounts that several people report | Who reported whom and when; contains no messages | Until either account is deleted |
+| Reports | Restricting accounts that several people report, and reviewing them for suspension | Who reported whom and when; contains no messages | Until either account is deleted |
 | Banned e-mail addresses | Keeping suspended spammers and throw-away addresses out | Only a SHA-256 hash of the address, plus a list of banned domains | Indefinitely |
 | Inbox token | Letting your phone ask "are messages waiting?" for notifications while the app is closed | Only a hash of a random token; the check (about every 15 minutes) reveals to our provider's logs that your phone is online | Until you move to another phone or delete your account |
 | Encrypted account backup | Keeping your app passwords, name, profile picture and contact list when you sign in on a new phone | Encrypted on your phone with a key derived from your app password; we cannot read it. Contains no messages | Until you delete your account (replaced on every change) |
@@ -96,7 +96,7 @@ the other phone running an unmodified BVM app.
 
 You can delete your account at any time in Settings > Delete my account. This
 removes your directory entry, keys, push address, inbox token, encrypted phone
-number, e-mail address, block list, spam reports and undelivered messages from
+number, e-mail address, block list, reports and undelivered messages from
 our servers, and erases all BVM data on your phone. If your account was
 suspended for spam, the hash of its e-mail address stays on the ban list. Copies that the people you chatted with keep on their own
 phones are not affected.
@@ -107,10 +107,12 @@ complaint to a data protection authority). Contact us at bvm.apps.official@gmail
 
 ## Donations
 
-Settings > Support BVM can open a donation page in your browser. That page is
-run by a payment provider, under its own privacy policy; BVM does not receive
-your payment details and does not record in the app whether you donated.
-Donating unlocks nothing and changes nothing about how your data is handled.
+The version of BVM downloaded from the BVM website can open a donation page
+in your browser (Settings > Support BVM); the version from Google Play has
+no donation link. That page is run by a payment provider, under its own
+privacy policy; BVM does not receive your payment details and does not
+record in the app whether you donated. Donating unlocks nothing and changes
+nothing about how your data is handled.
 
 ## Children
 

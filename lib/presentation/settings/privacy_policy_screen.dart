@@ -1,20 +1,40 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-/// Shows the bundled privacy policy (PRIVACY_POLICY.md at the repo root).
-///
-/// A small renderer for the Markdown subset the policy uses: headings,
-/// paragraphs, "-" / "*" lists, **bold** and tables. Each table row is shown
-/// as a card (column name: value), which stays readable on a phone screen.
+/// The bundled privacy policy (PRIVACY_POLICY.md at the repo root).
 class PrivacyPolicyScreen extends StatelessWidget {
   const PrivacyPolicyScreen({super.key});
 
   @override
+  Widget build(BuildContext context) =>
+      const DocumentScreen(title: 'Privacy policy', asset: 'PRIVACY_POLICY.md');
+}
+
+/// The bundled terms of use (TERMS.md at the repo root).
+class TermsScreen extends StatelessWidget {
+  const TermsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) => const DocumentScreen(title: 'Terms of use', asset: 'TERMS.md');
+}
+
+/// Shows a bundled Markdown document.
+///
+/// A small renderer for the Markdown subset the documents use: headings,
+/// paragraphs, "-" / "*" lists, **bold** and tables. Each table row is shown
+/// as a card (column name: value), which stays readable on a phone screen.
+class DocumentScreen extends StatelessWidget {
+  const DocumentScreen({super.key, required this.title, required this.asset});
+
+  final String title;
+  final String asset;
+
+  @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Privacy policy')),
+      appBar: AppBar(title: Text(title)),
       body: FutureBuilder<String>(
-        future: rootBundle.loadString('PRIVACY_POLICY.md'),
+        future: rootBundle.loadString(asset),
         builder: (context, snapshot) {
           final text = snapshot.data;
           if (text == null) return const Center(child: CircularProgressIndicator());

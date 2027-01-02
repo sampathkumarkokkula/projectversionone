@@ -26,7 +26,8 @@ try {
     }
 
     $pubspecVersion = (Select-String -Path 'pubspec.yaml' -Pattern '^version:\s*(\S+)').Matches[0].Groups[1].Value
-    flutter build appbundle --release --no-pub --obfuscate --split-debug-info=build\symbols "--dart-define=APP_VERSION=$pubspecVersion" "--dart-define-from-file=$envFile"
+    # DISTRIBUTION=play: no donation card (Google Play payments policy).
+    flutter build appbundle --release --no-pub --obfuscate --split-debug-info=build\symbols "--dart-define=APP_VERSION=$pubspecVersion" '--dart-define=DISTRIBUTION=play' "--dart-define-from-file=$envFile"
     if ($LASTEXITCODE -ne 0) { throw 'flutter build appbundle failed' }
 
     $version = $pubspecVersion.Replace('+', '-')

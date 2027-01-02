@@ -11,6 +11,13 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
 
+    <!-- No foreground services at all, so Play Console asks for no
+         foreground-service declaration. The WorkManager plugin adds these for
+         expedited work, which BVM never schedules (only the periodic
+         auto-delete sweep). The service itself is removed below. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" tools:node="remove" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SHORT_SERVICE" tools:node="remove" />
+
     <!-- Lets Settings > Support BVM find a browser for the donation link and
          "Open in maps" find a maps app (Android 11+ package visibility). -->
     <queries>
@@ -92,6 +99,10 @@
              plugin's background (foreground-service) tracking is not used. -->
         <service
             android:name="com.baseflow.geolocator.GeolocatorLocationService"
+            tools:node="remove" />
+        <!-- WorkManager's foreground service (expedited work only; unused). -->
+        <service
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
             tools:node="remove" />
 
         <!-- Don't delete the meta-data below.
